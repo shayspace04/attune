@@ -117,6 +117,10 @@ export function InboxScreen({
               const isWhyOpen = expandedWhyId === notif.id;
               const isOptionsOpen = expandedOptionsId === notif.id;
               const isUnread = notif.outcome === 'delivered';
+              const isPlayInvite = notif.category === 'little_moments';
+              const playTargetHint =
+                linkedOpp?.activityHint ??
+                (notif.composedBody.toLowerCase().includes('memory') ? 'memory match' : 'tic-tac-toe');
               const existingFeedback = simulation.feedbackEvents.filter(
                 (f) => f.opportunityId === notif.opportunityId,
               );
@@ -186,12 +190,14 @@ export function InboxScreen({
                             'open',
                             notif.id,
                             notif.opportunityId,
-                            linkedOpp?.activityHint ?? linkedOpp?.associatedGoal,
+                            isPlayInvite
+                              ? playTargetHint
+                              : linkedOpp?.activityHint ?? linkedOpp?.associatedGoal,
                           )
                         }
                         className="rounded-xl bg-[#254A42] px-3.5 py-1.5 text-xs font-semibold text-[#F7F5EF] hover:bg-[#1B3832]"
                       >
-                        Open activity
+                        {isPlayInvite ? "Let's play" : 'Open activity'}
                       </button>
 
                       <button
@@ -202,7 +208,9 @@ export function InboxScreen({
                             'helpful',
                             notif.opportunityId,
                             notif.category,
-                            'Thanks—marked helpful for future reminders.',
+                            isPlayInvite
+                              ? 'Thanks—glad you enjoyed that little break.'
+                              : 'Thanks—marked helpful for future reminders.',
                           )
                         }
                         className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
@@ -212,7 +220,7 @@ export function InboxScreen({
                         }`}
                       >
                         <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Helpful</span>
+                        <span>{isPlayInvite ? 'I enjoyed this' : 'Helpful'}</span>
                       </button>
 
                       <button
@@ -223,7 +231,9 @@ export function InboxScreen({
                             'not_helpful',
                             notif.opportunityId,
                             notif.category,
-                            'Noted—marked not helpful. Future reminders will adapt.',
+                            isPlayInvite
+                              ? 'Noted—this game is not for you right now. Future play invitations will adapt.'
+                              : 'Noted—marked not helpful. Future reminders will adapt.',
                           )
                         }
                         className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
@@ -233,7 +243,7 @@ export function InboxScreen({
                         }`}
                       >
                         <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Not helpful</span>
+                        <span>{isPlayInvite ? 'Not for me' : 'Not helpful'}</span>
                       </button>
 
                       <button
@@ -278,7 +288,7 @@ export function InboxScreen({
                         }
                         className="rounded-lg border border-[#D8D1C4] bg-[#F7F5EF] px-3 py-1.5 text-xs font-medium text-[#254A42] hover:bg-[#EBF2EC]"
                       >
-                        Not now
+                        {isPlayInvite ? 'Maybe another time' : 'Not now'}
                       </button>
                       <button
                         type="button"
@@ -292,7 +302,7 @@ export function InboxScreen({
                         }
                         className="rounded-lg border border-[#D8D1C4] bg-[#F7F5EF] px-3 py-1.5 text-xs font-medium text-[#254A42] hover:bg-[#EBF2EC]"
                       >
-                        Remind me less often
+                        {isPlayInvite ? 'Fewer invitations like this' : 'Remind me less often'}
                       </button>
                       {notif.isOptionalNudge && (
                         <button
@@ -302,12 +312,16 @@ export function InboxScreen({
                               'disable_category',
                               notif.opportunityId,
                               notif.category,
-                              `Turned off ${humanCategoryLabel(notif.category).toLowerCase()} reminders.`,
+                              isPlayInvite
+                                ? 'Turned off Little Moments play invitations.'
+                                : `Turned off ${humanCategoryLabel(notif.category).toLowerCase()} reminders.`,
                             )
                           }
                           className="rounded-lg border border-[#E8C9B5] bg-[#F9EFE8] px-3 py-1.5 text-xs font-medium text-[#5E3A26] hover:bg-[#F3E1D4]"
                         >
-                          Disable {humanCategoryLabel(notif.category).toLowerCase()}
+                          {isPlayInvite
+                            ? 'Disable Little Moments'
+                            : `Disable ${humanCategoryLabel(notif.category).toLowerCase()}`}
                         </button>
                       )}
                       <button

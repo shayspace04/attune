@@ -13,6 +13,7 @@ import {
   nextQuietHoursEndIso,
   parseIsoMs,
 } from '../utils/time.ts';
+import { isLittleMomentsTopic } from './littleMomentsGames.ts';
 
 export interface GovernorOutcome {
   allowed: boolean;
@@ -36,7 +37,16 @@ function matchesTopic(a: string | null | undefined, b: string | null | undefined
   if (!a || !b) return false;
   const la = a.toLowerCase();
   const lb = b.toLowerCase();
-  return la === lb || la.includes(lb) || lb.includes(la);
+  if (la === lb || la.includes(lb) || lb.includes(la)) return true;
+  // Generic play break/invitation matches any completed Little Moments game
+  const genericPlay = ['light-hearted game', 'light-hearted break', 'playful break', 'little moments'];
+  if (
+    (genericPlay.includes(la) && isLittleMomentsTopic(lb)) ||
+    (genericPlay.includes(lb) && isLittleMomentsTopic(la))
+  ) {
+    return true;
+  }
+  return false;
 }
 
 function hasMatchingCompletedActivity(
@@ -56,6 +66,13 @@ function hasMatchingCompletedActivity(
     const actMs = parseIsoMs(act.timestamp);
     if (actMs < createdMs || actMs > evalMs) {
       return false;
+    }
+    if (
+      opportunity.category === 'little_moments' &&
+      (opportunity.activityHint === 'tic-tac-toe' || opportunity.activityHint === 'memory match') &&
+      act.activityName
+    ) {
+      return matchesTopic(act.activityName, opportunity.activityHint);
     }
     if (act.relatedCategory && act.relatedCategory === opportunity.category) {
       const oppHasSpecificTopic = Boolean(opportunity.associatedGoal || opportunity.activityHint);

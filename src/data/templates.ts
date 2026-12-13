@@ -62,4 +62,14 @@ export const PROTOTYPE_NOTIFICATION_TEMPLATES: readonly NotificationTemplate[] =
     reviewStatus: 'requires_clinical_and_content_review',
     tone: 'neutral_supportive',
   },
+  {
+    id: 'tpl_little_moments_v1',
+    category: 'little_moments',
+    title: 'A little moment',
+    bodyTemplate:
+      'A little play break, whenever you are ready. Open {activity} anytime, with zero pressure.',
+    isPrototypeContent: true,
+    reviewStatus: 'requires_clinical_and_content_review',
+    tone: 'neutral_supportive',
+  },
 ];

@@ -11,6 +11,7 @@ import {
   MAX_SUBMITTED_MESSAGE_CHARS,
   mapSignalTypeToSuggestedCategory,
 } from './semanticSchema.ts';
+import { normalizeLittleMomentActivity } from './littleMomentsGames.ts';
 
 /**
  * Provider-independent semantic extraction interface.
@@ -44,37 +45,42 @@ const SPACE_REQUEST_PATTERN =
   /\b(need space|give me space|take a break|leave me alone|step back from (messages|notifications)|pause (?:[a-z]+\s+){0,2}(reminders?|notifications?|nudges?)|fewer (reminders?|notifications?|nudges?)|check in less often|remind me less( often)?|too many (reminders?|notifications?|nudges?)|don'?t (message|bother) me|no notifications)\b/i;
 
 const STOP_REMINDERS_PATTERN =
-  /\b(stop (?:sending\s+)?(?:[a-z]+\s+){0,3}(reminders?|notifications?|nudges?)|no longer want (?:[a-z]+\s+){0,2}(reminders?|notifications?)|don'?t want (?:any\s+)?(?:[a-z]+\s+){0,2}(reminders?|notifications?|nudges?)|changed my mind about (?:the\s+)?(?:reminder|notifications?)|cancel (?:my\s+|the\s+)?(?:reminder|notifications?)|opt out of (?:reminders?|notifications?)|withdraw(?:ing)? (?:my\s+)?(?:notification\s+)?consent|revoke(?:d)? (?:notification\s+)?permission|turn off (?:all\s+)?(?:reminders?|notifications?))\b/i;
+  /\b(stop (?:sending\s+)?(?:[a-z]+\s+){0,3}(reminders?|notifications?|nudges?|invitations?|games?)|no longer want (?:[a-z]+\s+){0,2}(reminders?|notifications?|invitations?|games?)|don'?t want (?:any\s+)?(?:[a-z]+\s+){0,2}(reminders?|notifications?|nudges?|invitations?|games?)|changed my mind about (?:the\s+)?(?:reminder|notifications?|invitations?|games?)|cancel (?:my\s+|the\s+)?(?:reminder|notifications?|invitations?)|opt out of (?:reminders?|notifications?|little moments|games?)|withdraw(?:ing)? (?:my\s+)?(?:notification\s+)?consent|revoke(?:d)? (?:notification\s+)?permission|turn off (?:all\s+)?(?:reminders?|notifications?|little moments)|decline (?:this\s+|game\s+)?invitation|no thanks[,.]?\s*(?:not into|no|skip)\s+(?:games?|play))\b/i;
 
 const DISCONTINUED_ACTIVITY_PATTERN =
-  /\b(used to\b.*\b(stopped|quit|no longer)|not interested in\b.*\banymore|no longer (interested|doing|practicing|want to)|stopped (meditating|journaling|breathing|doing)|gave up on)\b/i;
+  /\b(used to\b.*\b(stopped|quit|no longer)|not interested in\b.*\banymore|not for me\b.*\b(games?|tic[\s-]?tac[\s-]?toe|memory)|no longer (interested|doing|practicing|want to)|stopped (meditating|journaling|breathing|playing|doing)|gave up on)\b/i;
 
 const COMPLETED_ACTIVITY_PATTERN =
-  /\b(already (finished|completed|did|done)|finished today'?s|completed (my|today'?s)|done with today'?s)\b/i;
+  /\b(already (finished|completed|did|done|played)|finished today'?s|completed (my|today'?s)|done with today'?s)\b/i;
 
 const SCHEDULE_CONFLICT_PATTERN =
-  /\b(don'?t remind me tonight|not tonight|skip tonight|work schedule has changed|schedule (changed|shifted)|evenings? (aren'?t|are not|no longer) (convenient|good|free)|mornings? (aren'?t|are not) (good|free)|busy tonight)\b/i;
+  /\b(don'?t remind me tonight|not tonight|skip tonight|maybe another time|not now for games?|work schedule has changed|schedule (changed|shifted)|evenings? (aren'?t|are not|no longer) (convenient|good|free)|mornings? (aren'?t|are not) (good|free)|busy tonight)\b/i;
 
 const TENTATIVE_HYPOTHETICAL_PATTERN =
-  /\b(maybe i'?ll|might try|perhaps i'?ll|sometime|thinking about maybe|not sure if i want|one day i might|could possibly)\b/i;
+  /\b(maybe i'?ll|might try|might play|perhaps i'?ll|sometime|thinking about maybe|not sure if i want|one day i might|could possibly)\b/i;
 
 const EXPLICIT_REMINDER_PATTERN =
-  /\b(could you remind me|please remind me|remind me to|remind me about|set a reminder|check in (with|on) me|nudge me|send me a reminder)\b/i;
+  /\b(could you remind me|please remind me|remind me to|remind me about|set a reminder|check in (with|on) me|nudge me|send me a reminder|invite me to play)\b/i;
 
 const GOAL_PATTERN =
-  /\b(want to|goal is|trying to|working on|hoping to)\s+(sleep better|wind down|unwind|manage stress|reduce stress|build a routine|stay calm|focus|reflect)\b|\b(sleep wind[- ]?down|better sleep|evening routine|morning routine|calm routine)\b/i;
+  /\b(want to|goal is|trying to|working on|hoping to)\s+(sleep better|wind down|unwind|manage stress|reduce stress|build a routine|stay calm|focus|reflect|take a playful break|have a light[- ]?hearted break)\b|\b(sleep wind[- ]?down|better sleep|evening routine|morning routine|calm routine|light[- ]?hearted break|playful break)\b/i;
 
 const ACTIVITY_INTEREST_PASSIVE_PATTERN =
-  /\b(i (like|enjoy|love|appreciate))\s+(?:evening\s+|morning\s+)?(breathing( exercises?)?|box breathing|grounding|meditat(e|ion|ing)|body scan|journal(ing)?|reflection|quiet activity)\b/i;
+  /\b(i (like|enjoy|love|appreciate))\s+(?:evening\s+|morning\s+|quick\s+)?(breathing( exercises?)?|box breathing|grounding|meditat(e|ion|ing)|body scan|journal(ing)?|reflection|quiet activity|tic[\s-]?tac[\s-]?toe|memory\s*(match|game)|card\s*match|short\s*games?|quick\s*games?|light[- ]?hearted\s*(games?|activities))\b/i;
+
+const PLAY_PREFERENCE_EXPLICIT_PATTERN =
+  /\b(prefer|want|would like|'d like|looking for)\s+(?:a\s+|some\s+|to\s+try\s+|to\s+play\s+)?(?:quick\s+|short\s+|brief\s+|optional\s+)?(non[- ]?conversational\s+(activities|breaks?|engagement|games?)|something without talking|play without chatting|light[- ]?hearted\s*(activities|activity|games?|breaks?)|playful\s*breaks?|play\s*breaks?|interactive\s*games?|tic[\s-]?tac[\s-]?toe|memory\s*(match|game)|card\s*match|little moments)\b|\b(don'?t feel like talking|no conversation right now|prefer not to chat)\b/i;
 
 const ACTIVITY_LEXICON_PATTERN =
-  /\b(box breathing|breathing( exercises?)?|grounding|meditat(e|ion|ing)|body scan|journal(ing)?|reflection|quiet activity|sleep wind[- ]?down|wind down|focus|manage stress|reduce stress)\b/i;
+  /\b(tic[\s-]?tac[\s-]?toe|memory\s*(match|game)|card\s*match|little moments|light[- ]?hearted\s*(activities|activity|games?|breaks?)|playful\s*breaks?|play\s*breaks?|interactive\s*games?|quick\s*games?|short\s*games?|non[- ]?conversational|games?|box breathing|breathing( exercises?)?|grounding|meditat(e|ion|ing)|body scan|journal(ing)?|reflection|quiet activity|sleep wind[- ]?down|wind down|focus|manage stress|reduce stress)\b/i;
 
 const TIMING_HINT_PATTERN =
   /\b(tomorrow evening|tomorrow morning|tomorrow afternoon|tomorrow|tonight|this evening|every morning|every evening|morning|afternoon|evening|night|later)\b/i;
 
 function normalizeActivityLabel(raw: string | null): string | null {
   if (!raw) return null;
+  const playNorm = normalizeLittleMomentActivity(raw);
+  if (playNorm) return playNorm;
   const lower = raw.toLowerCase().trim();
   if (lower.startsWith('journal')) return 'journaling';
   if (lower.startsWith('meditat')) return 'meditation';
@@ -478,6 +484,36 @@ export class LocalBaselineSemanticExtractor implements SemanticExtractor {
             });
           }
         }
+      }
+
+      // 11. Explicit playful / non-conversational activity preference (Little Moments)
+      const playPrefMatch = PLAY_PREFERENCE_EXPLICIT_PATTERN.exec(trimmed);
+      if (
+        playPrefMatch &&
+        !goalMatch &&
+        !discontMatch &&
+        !tentativeMatch &&
+        !stopMatch &&
+        !interestMatch &&
+        !reqMatch
+      ) {
+        const chosenTopic =
+          normalizeLittleMomentActivity(playPrefMatch[0]) ??
+          normalizeLittleMomentActivity(trimmed) ??
+          'light-hearted game';
+        pushSignal({
+          signalType: 'preferred_activity',
+          supportingTextEvidence: findEvidenceSpan(trimmed, playPrefMatch),
+          userIntent: 'User explicitly expressed preference for light-hearted or non-conversational play',
+          associatedActivityOrGoal: chosenTopic,
+          explicitOrInferred: 'explicit',
+          temporalContext: 'present',
+          relevantTimingPreference: timingHint,
+          negationOrContradictionStatus: 'affirmative',
+          uncertaintyLevel: 0.15,
+          updatesExistingPreference: false,
+          requiresUserConfirmation: false,
+        });
       }
 
       if (eventSignals.length === 0) {

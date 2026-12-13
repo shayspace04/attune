@@ -246,3 +246,38 @@ export const SYNTHETIC_FIXTURES: readonly SimulationState[] = [
     lastCycleSummary: null,
   },
 ];
+
+/**
+ * Creates a clean synthetic starting state for Theo, a user who has opted into
+ * optional reminders and prefers non-conversational playful breaks.
+ */
+export function createLittleMomentsDemoInput(anchorIso: string): {
+  theoInitial: SimulationState;
+  samInitial: SimulationState;
+  sharedEngagementTimestamps: string[];
+} {
+  const anchorMs = Date.parse(anchorIso);
+  const dayMs = 24 * 60 * 60 * 1000;
+  const created = new Date(anchorMs - 5 * dayMs).toISOString();
+  const t1 = new Date(anchorMs - 4 * dayMs).toISOString();
+  const t2 = new Date(anchorMs - 2 * dayMs).toISOString();
+  const t3 = new Date(anchorMs - 1 * dayMs).toISOString();
+
+  const buildBase = (id: string, name: string): SimulationState => {
+    const s = createCustomUserState({
+      id,
+      displayName: name,
+      nowIso: created,
+      notificationConsent: true,
+    });
+    s.user.isSyntheticFixture = true;
+    s.preferences.preferredWindows = [{ startHour: 8, endHour: 21, label: 'Daytime & Evening' }];
+    return s;
+  };
+
+  return {
+    theoInitial: buildBase('syn_lm_theo', 'Theo'),
+    samInitial: buildBase('syn_lm_sam', 'Sam'),
+    sharedEngagementTimestamps: [t1, t2, t3],
+  };
+}

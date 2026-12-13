@@ -499,4 +499,68 @@ test.describe('ATTUNE Product Redesign — Full Walkthrough, Live Intelligence &
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
+
+  test('Little Moments: interactive play nudges, Inbox deep-link, Tic-Tac-Toe & Memory Match, Theo vs Sam comparison & mobile layout', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/');
+
+    // 1. Load Play Demo (Theo) -> verify Inbox "Let's play" & Tic-Tac-Toe deep-link
+    await page.getByRole('button', { name: 'Explore a Demo Journey' }).click();
+    await page.getByRole('button', { name: 'Play Demo (Theo)' }).click();
+    await expect(page.getByRole('heading', { name: /Theo/ })).toBeVisible();
+
+    await page.getByRole('navigation', { name: 'My Space navigation' }).getByRole('button', { name: /Inbox/i }).click();
+    await expect(page.getByText(/Fancy a quick round of tic-tac-toe\?/i)).toBeVisible();
+    await page.getByRole('button', { name: "Let's play" }).click();
+
+    await expect(page.getByLabel('Tic-Tac-Toe interactive game')).toBeVisible();
+    await page.getByRole('button', { name: 'Row 1 Column 1, empty' }).click();
+    await expect(page.getByRole('button', { name: 'Row 1 Column 1: X' })).toBeVisible();
+    // Deterministic opponent O takes center square (Row 2 Column 2)
+    await expect(page.getByRole('button', { name: 'Row 2 Column 2: O' })).toBeVisible();
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/redesign_22_little_moments_game.png`, fullPage: true });
+
+    await page.getByRole('button', { name: 'Mark Complete' }).click();
+    await page.getByRole('button', { name: 'I enjoyed this' }).click();
+
+    // 2. Verify Inbox secondary Little Moments feedback controls & Memory Match card
+    await page.getByRole('navigation', { name: 'My Space navigation' }).getByRole('button', { name: /Inbox/i }).click();
+    await page.getByRole('button', { name: 'More options' }).first().click();
+    await expect(page.getByRole('button', { name: 'Maybe another time' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Fewer invitations like this' })).toBeVisible();
+    await page.getByRole('button', { name: 'Disable Little Moments' }).click();
+    await expect(page.getByText(/Turned off Little Moments play invitations/i)).toBeVisible();
+
+    // 3. Activities -> Memory Match immediate in-app play still available cleanly
+    await page.getByRole('navigation', { name: 'My Space navigation' }).getByRole('button', { name: 'Activities' }).click();
+    await page.getByRole('button', { name: 'Play Memory Match' }).click();
+    await expect(page.getByLabel('Memory Match interactive game')).toBeVisible();
+    await page.getByRole('button', { name: 'Card 1, face down' }).click();
+    await page.getByRole('button', { name: 'Shuffle new deck' }).click();
+
+    // Mobile 390x844 check on Little Moments game
+    await page.setViewportSize({ width: 390, height: 844 });
+    await checkNoHorizontalOverflow(page);
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/redesign_24_little_moments_mobile.png`, fullPage: false });
+
+    // 4. Desktop -> Behind the Nudge -> Insights telemetry & Theo vs Sam comparison
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.getByRole('button', { name: 'Behind the Nudge', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Behind the Nudge navigation' }).getByRole('button', { name: 'Insights' }).click();
+    await expect(page.getByText('Little Moments Telemetry')).toBeVisible();
+    await expect(page.getByText(/Same Engagement Pattern, Different Play Preferences/i)).toBeVisible();
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/redesign_23_little_moments_insights.png`, fullPage: true });
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
 });

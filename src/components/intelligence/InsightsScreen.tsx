@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, Equal, RotateCcw } from 'lucide-react';
 import type { ProductAnalyticsReport } from '../../engine/analyticsEngine.ts';
 import {
   buildDailyVsQuietComparison,
+  buildLittleMomentsComparison,
   type ComparisonInputModifier,
 } from '../../engine/dailyQuietComparison.ts';
 import type { StrategyComparisonReport } from '../../engine/strategyComparison.ts';
@@ -12,6 +13,7 @@ interface InsightsScreenProps {
   comparison: StrategyComparisonReport;
   clockIso?: string;
   onOpenComparisonProfile?: (scenarioId: string) => void;
+  onOpenLittleMomentsProfile?: (profileId: 'theo' | 'sam') => void;
 }
 
 function ProportionBar({
@@ -46,6 +48,7 @@ export function InsightsScreen({
   comparison,
   clockIso,
   onOpenComparisonProfile,
+  onOpenLittleMomentsProfile,
 }: InsightsScreenProps) {
   const [showMethodology, setShowMethodology] = useState(false);
   const [modifiers, setModifiers] = useState<ComparisonInputModifier>({
@@ -59,6 +62,10 @@ export function InsightsScreen({
   const dailyQuietReport = useMemo(
     () => buildDailyVsQuietComparison(comparisonAnchor, modifiers),
     [comparisonAnchor, modifiers],
+  );
+  const littleMomentsProfiles = useMemo(
+    () => buildLittleMomentsComparison(comparisonAnchor),
+    [comparisonAnchor],
   );
 
   const toggleIdInModifier = (
@@ -185,6 +192,23 @@ export function InsightsScreen({
                   </div>
                 )}
               </div>
+
+              {analytics.littleMoments.hasLittleMomentsData && (
+                <div className="rounded-2xl border border-[#DCD8EC] bg-[#F3F1FA]/70 px-3.5 py-3 text-[11px] text-[#254A42] space-y-1">
+                  <div className="font-semibold">Little Moments Telemetry</div>
+                  <div className="text-[#4D6C65]">
+                    {analytics.littleMoments.invitationsDelivered} delivered •{' '}
+                    {analytics.littleMoments.gameStarts} starts •{' '}
+                    {analytics.littleMoments.gamesCompleted} completed •{' '}
+                    {analytics.littleMoments.enjoyedCount} enjoyed •{' '}
+                    {analytics.littleMoments.invitationsDismissed} dismissed •{' '}
+                    {analytics.littleMoments.categoryOptOut ? 'category opted out' : 'category active'}
+                  </div>
+                  <div className="text-[10px] text-[#4D6C65]">
+                    Duration of play is never treated as proof of wellbeing improvement.
+                  </div>
+                </div>
+              )}
             </section>
 
             {/* 2. Decision-Quality & Restraint Metrics */}
@@ -465,6 +489,59 @@ export function InsightsScreen({
           <p className="text-[11px] text-[#4D6C65]">
             Note: &ldquo;Open &lt;Name&gt;&apos;s Space&rdquo; loads the unmodified seeded baseline cleanly so comparison toggles stay isolated here without overwriting your main session.
           </p>
+        </div>
+
+        {/* Same Cadence, Different Play Preferences (Theo vs Sam) */}
+        <div className="border-t border-[#E6E0D4] pt-4 space-y-3">
+          <div>
+            <h4 className="text-xs font-semibold text-[#254A42]">
+              Same Engagement Pattern, Different Play Preferences (Little Moments Runtime Check)
+            </h4>
+            <p className="text-[11px] text-[#4D6C65]">
+              Both fictional users have 3 completed sessions over 5 days and zero prior dismissals, yet diverge dynamically based on stated preferences.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {littleMomentsProfiles.map((p) => (
+              <article
+                key={p.profileId}
+                className="rounded-2xl border border-[#DCD8EC] bg-white p-3.5 space-y-1.5 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#254A42]">{p.displayName}</span>
+                  <span className="rounded-full bg-[#F3F1FA] px-2.5 py-0.5 text-[11px] font-medium text-[#254A42]">
+                    {p.finalDecision}
+                  </span>
+                </div>
+                <div className="text-[#4D6C65]">
+                  <strong className="text-[#254A42]">Engagement:</strong> {p.engagementSummary}
+                </div>
+                <div className="text-[#4D6C65]">
+                  <strong className="text-[#254A42]">Preference:</strong> &ldquo;{p.chatContext}&rdquo;
+                </div>
+                <div className="text-[#4D6C65]">
+                  <strong className="text-[#254A42]">Decision:</strong> {p.opportunityLabel} — {p.reason}
+                </div>
+                {p.proposedCopy && (
+                  <div className="text-[#4D6C65]">
+                    <strong className="text-[#254A42]">Invitation:</strong> &ldquo;{p.proposedCopy.title}&rdquo; — {p.proposedCopy.body}
+                  </div>
+                )}
+                {onOpenLittleMomentsProfile && (
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => onOpenLittleMomentsProfile(p.profileId)}
+                      className="rounded-lg border border-[#D4CEC0] bg-[#F7F5EF] px-3 py-1.5 text-[11px] font-medium text-[#254A42] hover:bg-[#EBF2EC]"
+                    >
+                      Open {p.displayName}&apos;s Space
+                    </button>
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
         </div>
       </section>
 

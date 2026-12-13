@@ -86,6 +86,7 @@ export function AttuneShell() {
     analytics,
     strategyComparison,
     loadScenario,
+    loadLittleMomentsDemo,
     completeOnboarding,
     createNewUserInstant,
     resetPlayback,
@@ -339,6 +340,7 @@ export function AttuneShell() {
                   highlightedActivityId={highlightedActivityId}
                   onClearHighlight={() => setHighlightedActivityId(null)}
                   onLogActivity={logActivity}
+                  onSubmitFeedback={submitFeedback}
                 />
               ) : null}
 
@@ -473,6 +475,7 @@ export function AttuneShell() {
                 playback={playback}
                 requestStatus={requestStatus}
                 onLoadScenario={loadScenario}
+                onLoadLittleMomentsDemo={() => loadLittleMomentsDemo('theo', 'my_space')}
                 onResetPlayback={resetPlayback}
                 onStepNext={stepNextEvent}
                 onTogglePlayback={togglePlayback}
@@ -511,6 +514,9 @@ export function AttuneShell() {
                 onOpenComparisonProfile={(scenarioId) => {
                   loadScenario(scenarioId, true, 'my_space');
                   setMySpaceTab('home');
+                }}
+                onOpenLittleMomentsProfile={(profileId) => {
+                  loadLittleMomentsDemo(profileId, 'my_space');
                 }}
               />
             ) : null}

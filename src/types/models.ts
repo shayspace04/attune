@@ -15,7 +15,10 @@ export type OpportunityCategory =
   | 'essential_care'
   | 'goal_checkin'
   | 'gentle_exercise'
-  | 'reflection_prompt';
+  | 'reflection_prompt'
+  | 'little_moments';
+
+export type LittleMomentGameKey = 'tic_tac_toe' | 'memory_match';
 
 export type OpportunityStatus =
   | 'DETECTED'

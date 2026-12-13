@@ -13,6 +13,7 @@ import {
   parseIsoMs,
   resolveTimingHintToEarliestIso,
 } from '../utils/time.ts';
+import { isLittleMomentsTopic, normalizeLittleMomentActivity } from './littleMomentsGames.ts';
 
 const DEFAULT_EXPIRY_HOURS: Record<OpportunityCategory, number> = {
   requested_reminder: 36,
@@ -20,6 +21,7 @@ const DEFAULT_EXPIRY_HOURS: Record<OpportunityCategory, number> = {
   goal_checkin: 24,
   gentle_exercise: 24,
   reflection_prompt: 18,
+  little_moments: 24,
 };
 
 const EMPTY_RELEVANCE_INPUTS: RelevanceInputs = {
@@ -211,12 +213,18 @@ export function detectSupportOpportunities(
     });
   }
 
-  // 2. User-selected or affirmative goals -> goal_checkin
+  // 2. User-selected or affirmative non-play goals -> goal_checkin
   const goalSignals = signalPool.filter(
-    (s) => s.signalType === 'user_goal' && isSignalActionable(s),
+    (s) =>
+      s.signalType === 'user_goal' &&
+      isSignalActionable(s) &&
+      !isLittleMomentsTopic(s.extractedValue),
   );
   if (goalSignals.length > 0) {
     const primaryGoal = goalSignals[0];
+    const nonPlayPrefActivity = state.preferences.preferredActivities.find(
+      (a) => !isLittleMomentsTopic(a),
+    );
     registerCandidate({
       id: buildOpportunityId(userId, 'goal_checkin', [primaryGoal.id], evaluatedAt),
       userId,
@@ -225,7 +233,7 @@ export function detectSupportOpportunities(
       supportingEventIds: primaryGoal.supportingEventIds,
       supportingSignalIds: [primaryGoal.id],
       associatedGoal: primaryGoal.extractedValue,
-      activityHint: state.preferences.preferredActivities[0] ?? null,
+      activityHint: nonPlayPrefActivity ?? null,
       createdAt: evaluatedAt,
       earliestEligibleAt:
         reconciledContext?.deferUntilIso && parseIsoMs(reconciledContext.deferUntilIso) > parseIsoMs(evaluatedAt)
@@ -244,8 +252,10 @@ export function detectSupportOpportunities(
   // Note: passive `activity_interest` ("I like X") intentionally does NOT generate an automatic nudge!
   const activitySignals = signalPool.filter(
     (s) =>
-      (s.signalType === 'preferred_activity' && isSignalActionable(s)) ||
-      s.signalType === 'unfinished_exercise',
+      (s.signalType === 'preferred_activity' &&
+        isSignalActionable(s) &&
+        !isLittleMomentsTopic(s.extractedValue)) ||
+      (s.signalType === 'unfinished_exercise' && !isLittleMomentsTopic(s.extractedValue)),
   );
   if (activitySignals.length > 0) {
     const explicitAct = activitySignals.find((s) => s.isExplicit);
@@ -302,6 +312,59 @@ export function detectSupportOpportunities(
       createdAt: evaluatedAt,
       earliestEligibleAt: addHoursIso(latestFeeling.timestamp, 2),
       expiresAt: addHoursIso(latestFeeling.timestamp, DEFAULT_EXPIRY_HOURS.reflection_prompt),
+      relevanceInputs: { ...EMPTY_RELEVANCE_INPUTS },
+      relevanceScore: 0,
+      status: 'DETECTED',
+      scheduledFor: null,
+      decisionHistory: [],
+    });
+  }
+
+  // 5. Explicit light-hearted / interactive play preferences -> little_moments
+  // Never auto-generated from inactivity, loneliness, boredom, or after completing a game today.
+  const littleMomentsCompletedToday = state.activityEvents.some(
+    (act) =>
+      (act.type === 'exercise_completed' || act.type === 'quiet_activity_used') &&
+      (act.relatedCategory === 'little_moments' || isLittleMomentsTopic(act.activityName)) &&
+      isSameCalendarDay(act.timestamp, evaluatedAt, timeZone),
+  );
+
+  const littleMomentSignals = signalPool.filter(
+    (s) =>
+      (s.signalType === 'preferred_activity' || s.signalType === 'user_goal') &&
+      isSignalActionable(s) &&
+      isLittleMomentsTopic(s.extractedValue),
+  );
+
+  if (!littleMomentsCompletedToday && littleMomentSignals.length > 0) {
+    // Prefer newest explicit game preference (tic-tac-toe / memory match) over generic labels
+    const prioritized = [...littleMomentSignals].sort((a, b) => {
+      const aSpec =
+        a.extractedValue === 'tic-tac-toe' || a.extractedValue === 'memory match' ? 1 : 0;
+      const bSpec =
+        b.extractedValue === 'tic-tac-toe' || b.extractedValue === 'memory match' ? 1 : 0;
+      if (aSpec !== bSpec) return bSpec - aSpec;
+      return parseIsoMs(b.timestamp) - parseIsoMs(a.timestamp);
+    });
+
+    const chosenPlay = prioritized[0];
+    const hint = normalizeLittleMomentActivity(chosenPlay.extractedValue) ?? 'light-hearted game';
+
+    registerCandidate({
+      id: buildOpportunityId(userId, 'little_moments', [chosenPlay.id], evaluatedAt),
+      userId,
+      category: 'little_moments',
+      isOptionalNudge: true,
+      supportingEventIds: chosenPlay.supportingEventIds,
+      supportingSignalIds: [chosenPlay.id],
+      associatedGoal: 'light-hearted break',
+      activityHint: hint,
+      createdAt: evaluatedAt,
+      earliestEligibleAt:
+        reconciledContext?.deferUntilIso && parseIsoMs(reconciledContext.deferUntilIso) > parseIsoMs(evaluatedAt)
+          ? reconciledContext.deferUntilIso
+          : evaluatedAt,
+      expiresAt: addHoursIso(evaluatedAt, DEFAULT_EXPIRY_HOURS.little_moments),
       relevanceInputs: { ...EMPTY_RELEVANCE_INPUTS },
       relevanceScore: 0,
       status: 'DETECTED',

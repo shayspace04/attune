@@ -16,6 +16,7 @@ const DISALLOWED_COPY_PATTERNS: readonly RegExp[] = [
   /\b(depress(ed|ion)|anxiety disorder|diagnos(e|is)|mental illness|suicid|self[- ]?harm)\b/i,
   /\b(streak|you missed|don't break|disappoint|guilt|must reply|urgent|act now)\b/i,
   /\b(we noticed you'?re struggling|you seem distressed|are you okay\?)\b/i,
+  /\b(you seem lonely|lonely|loneliness|cures? loneliness|haven'?t spoken to me|i miss you|need your attention)\b/i,
 ];
 
 function sanitizePlaceholder(value: string | null, fallback: string): string {
@@ -70,10 +71,24 @@ export function composeNotification(
   const safeGoal = sanitizePlaceholder(opportunity.associatedGoal, 'your goal');
   const safeActivity = sanitizePlaceholder(opportunity.activityHint, 'breathing');
 
-  const title = template.title;
-  const body = template.bodyTemplate
+  let title = template.title;
+  let body = template.bodyTemplate
     .replaceAll('{goal}', safeGoal)
     .replaceAll('{activity}', safeActivity);
+
+  if (opportunity.category === 'little_moments') {
+    const hint = (opportunity.activityHint ?? opportunity.associatedGoal ?? '').toLowerCase();
+    if (/tic|tac|\bxo\b/.test(hint)) {
+      title = 'A light play break';
+      body = 'Fancy a quick round of tic-tac-toe? Open only if a playful minute feels good right now.';
+    } else if (/memory|card/.test(hint)) {
+      title = 'A light play break';
+      body = 'Have a minute for a memory game? A calm card match is ready whenever you like.';
+    } else {
+      title = 'A little moment';
+      body = "A little play break, whenever you're ready—no conversation needed.";
+    }
+  }
 
   const check = validateNotificationCopy(title, body);
   if (!check.valid) {

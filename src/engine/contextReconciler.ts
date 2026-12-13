@@ -5,6 +5,7 @@ import type {
   SupersededSignalRecord,
 } from '../types/models.ts';
 import { addHoursIso, isSameCalendarDay, parseIsoMs } from '../utils/time.ts';
+import { isLittleMomentsTopic } from './littleMomentsGames.ts';
 
 function normalizeTopic(value: string | undefined | null): string | null {
   if (!value) return null;
@@ -32,6 +33,9 @@ function stemWord(word: string): string {
   if (word.startsWith('breath')) return 'breath';
   if (word.startsWith('stretch')) return 'stretch';
   if (word.startsWith('reflect')) return 'reflect';
+  if (/tic|tac|\bxo\b/.test(word)) return 'tic-tac-toe';
+  if (/memory|card\s*match/.test(word)) return 'memory match';
+  if (isLittleMomentsTopic(word) || /\bgames?\b/.test(word)) return 'little_moments';
   return word;
 }
 
@@ -42,6 +46,12 @@ function topicsOverlap(a: string | null, b: string | null): boolean {
   }
   const sa = stemWord(a);
   const sb = stemWord(b);
+  if (
+    (sa === 'little_moments' && (sb === 'tic-tac-toe' || sb === 'memory match' || sb === 'little_moments')) ||
+    (sb === 'little_moments' && (sa === 'tic-tac-toe' || sa === 'memory match' || sa === 'little_moments'))
+  ) {
+    return true;
+  }
   return sa === sb || sa.includes(sb) || sb.includes(sa);
 }
 

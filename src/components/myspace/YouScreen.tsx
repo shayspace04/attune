@@ -22,6 +22,7 @@ const INTEREST_CHOICES = [
   'stay calm',
   'manage stress',
   'focus',
+  'light-hearted break',
 ] as const;
 
 const WINDOW_CHOICES: Array<{ label: string; window: NotificationWindow }> = [
@@ -34,6 +35,7 @@ const CATEGORY_CHOICES: OpportunityCategory[] = [
   'goal_checkin',
   'gentle_exercise',
   'reflection_prompt',
+  'little_moments',
 ];
 
 const TIMEZONES = [

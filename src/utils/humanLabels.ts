@@ -21,6 +21,8 @@ export function humanCategoryLabel(category: OpportunityCategory): string {
       return 'Gentle activity';
     case 'reflection_prompt':
       return 'Reflection reminder';
+    case 'little_moments':
+      return 'Little Moments';
   }
 }
 

@@ -43,9 +43,9 @@ The prototype connects two live views over one authoritative state:
 | :---: | :---: | :---: |
 | ![Entry](docs/screenshots/entry.png) | ![Home](docs/screenshots/home.png) | ![Talk](docs/screenshots/talk.png) |
 
-| Decision Explainability | Insights & Daily vs. Quiet Comparison | Mobile Space (390×844) |
-| :---: | :---: | :---: |
-| ![Decisions](docs/screenshots/decisions.png) | ![Insights](docs/screenshots/insights_comparison.png) | ![Mobile](docs/screenshots/mobile_home.png) |
+| Decision Explainability | Insights & Daily vs. Quiet Comparison | Mobile Space (390×844) | Little Moments Play Breaks |
+| :---: | :---: | :---: | :---: |
+| ![Decisions](docs/screenshots/decisions.png) | ![Insights](docs/screenshots/insights_comparison.png) | ![Mobile](docs/screenshots/mobile_home.png) | ![Little Moments](docs/screenshots/little_moments.png) |
 
 ---
 
@@ -55,7 +55,8 @@ The prototype connects two live views over one authoritative state:
 - **Support Opportunity Lifecycle:** Potential nudges are tracked cleanly (`DETECTED → SCHEDULED / DEFERRED / SUPPRESSED / CANCELLED / EXPIRED / DELIVERED`) and revalidated right before delivery (e.g., completing reflection early cancels that evening's pending reminder automatically).
 - **Attention Budget & Intentional Silence:** Default prototype limits (`1 optional/day`, `3 optional/7 days`, `24h cooldown`, tightened to `48h` / `2 per week` after dismissals) prevent repetition. Choosing *not* to interrupt is surfaced as a successful system outcome.
 - **The Unspoken Moment:** Users do not need to type to receive support. Permanently available low-pressure options (`I don't know what to say`, `Choose how I'm feeling`, `Take a quiet moment`, `Try a short activity`, `Continue later`) work with zero typing. **Unsent drafts remain strictly transient in browser state—never read, logged, stored, or sent over network.**
-- **Lock-Screen Privacy:** Notification templates never quote raw private conversation snippets, diagnose mental health, or rely on streaks/guilt.
+- **Little Moments *(Optional Interactive Play Nudges)*:** *"Sometimes, support doesn't need a conversation."* Users who explicitly prefer light-hearted or non-conversational breaks can play **Tic-Tac-Toe** (deterministic opponent) or **Memory Match** (6 calm pairs) anytime in `Activities`, or receive optional invitations (`"Fancy a quick round of tic-tac-toe?"`) via the exact same consent, budget, completion-cancellation, and category opt-out pipeline—never inferring loneliness or treating play duration as clinical improvement.
+- **Lock-Screen Privacy:** Notification templates never quote raw private conversation snippets, diagnose mental health, infer loneliness, or rely on streaks/guilt.
 
 ---
 

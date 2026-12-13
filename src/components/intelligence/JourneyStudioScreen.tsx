@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Clock, Pause, Play, RotateCcw, SkipForward, UserPlus } from 'lucide-react';
+import { Clock, Pause, Play, RotateCcw, SkipForward, Sparkles, UserPlus } from 'lucide-react';
 import { SCENARIO_LIBRARY } from '../../data/scenarioLibrary.ts';
 import type { PlaybackState, RequestStatus } from '../../store/useAttuneStore.ts';
 import type { SimulationState } from '../../types/models.ts';
@@ -12,6 +12,7 @@ interface JourneyStudioScreenProps {
   playback: PlaybackState;
   requestStatus: RequestStatus;
   onLoadScenario: (scenarioId: string, replayAll?: boolean, mode?: 'my_space' | 'behind_nudge') => void;
+  onLoadLittleMomentsDemo?: () => void;
   onResetPlayback: () => void;
   onStepNext: () => void;
   onTogglePlayback: () => void;
@@ -39,6 +40,7 @@ export function JourneyStudioScreen({
   playback,
   requestStatus,
   onLoadScenario,
+  onLoadLittleMomentsDemo,
   onResetPlayback,
   onStepNext,
   onTogglePlayback,
@@ -112,6 +114,16 @@ export function JourneyStudioScreen({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onLoadLittleMomentsDemo && (
+            <button
+              type="button"
+              onClick={onLoadLittleMomentsDemo}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCD8EC] bg-[#F3F1FA] px-3.5 py-2 text-xs font-medium text-[#254A42] hover:bg-[#EAE6F6]"
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Play Demo (Theo)</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onStartOnboarding}

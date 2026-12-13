@@ -7,6 +7,7 @@ import type {
 import { daysBetween, hoursBetween, parseIsoMs } from '../utils/time.ts';
 import { sanitizeSimulationState } from '../utils/privacyGuard.ts';
 import { reconcileContextSignals } from './contextReconciler.ts';
+import { isLittleMomentsTopic } from './littleMomentsGames.ts';
 import { defaultSemanticExtractor, type SemanticExtractor } from './semanticExtractor.ts';
 
 export interface ObservationOutput {
@@ -103,7 +104,7 @@ export function observeContext(
       isExplicit: true,
       uncertainty: 0,
       timestamp: state.user.createdAt,
-      suggestedCategory: 'goal_checkin',
+      suggestedCategory: isLittleMomentsTopic(goal) ? 'little_moments' : 'goal_checkin',
     });
   }
 
@@ -119,7 +120,7 @@ export function observeContext(
       isExplicit: true,
       uncertainty: 0,
       timestamp: state.user.createdAt,
-      suggestedCategory: 'gentle_exercise',
+      suggestedCategory: isLittleMomentsTopic(activity) ? 'little_moments' : 'gentle_exercise',
     });
   }
 

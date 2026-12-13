@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SCENARIO_LIBRARY } from '../data/scenarioLibrary.ts';
-import { createCustomUserState } from '../data/syntheticFixtures.ts';
+import { createCustomUserState, createLittleMomentsDemoInput } from '../data/syntheticFixtures.ts';
 import { computeProductAnalytics } from '../engine/analyticsEngine.ts';
+import { buildLittleMomentsComparison } from '../engine/dailyQuietComparison.ts';
 import {
   dispatchSimulationEvent,
   replayEventTimeline,
@@ -475,6 +476,40 @@ export function useAttuneStore() {
     [],
   );
 
+  const loadLittleMomentsDemo = useCallback(
+    (profileId: 'theo' | 'sam' = 'theo', nextMode: ProductMode = 'my_space') => {
+      cachedRemoteExtractionRef.current = null;
+      const anchorIso = getRelativeAnchorIso();
+      const comparisonProfiles = buildLittleMomentsComparison(anchorIso);
+      const selected =
+        comparisonProfiles.find((p) => p.profileId === profileId) ?? comparisonProfiles[0];
+      const { theoInitial, samInitial } = createLittleMomentsDemoInput(anchorIso);
+      const baseState = profileId === 'sam' ? samInitial : theoInitial;
+
+      stateRef.current = selected.runtimeState;
+      clockRef.current = anchorIso;
+      setSimulation(selected.runtimeState);
+      setClockIso(anchorIso);
+      setActiveScenarioId(null);
+      setPlayback({
+        scenarioId: null,
+        baseState,
+        events: [],
+        cursorIndex: 0,
+        isPlaying: false,
+      });
+      setLastChangeSummary(`Loaded Little Moments demo for ${selected.displayName}`);
+      setAppView('app');
+      setProductMode(nextMode);
+      if (nextMode === 'my_space') {
+        setMySpaceTab('home');
+      }
+      setPreferenceNotice(null);
+      setRequestStatus({ phase: 'idle', message: null, latencyMs: null });
+    },
+    [],
+  );
+
   const resetPlayback = useCallback(() => {
     if (playback.scenarioId) {
       loadScenario(playback.scenarioId, false);
@@ -770,6 +805,7 @@ export function useAttuneStore() {
     analytics,
     strategyComparison,
     loadScenario,
+    loadLittleMomentsDemo,
     completeOnboarding,
     createNewUserInstant,
     resetPlayback,

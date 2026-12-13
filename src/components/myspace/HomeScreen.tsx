@@ -102,18 +102,27 @@ export function HomeScreen({
 
       {/* Gentle Self-Care Activities */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-base font-semibold text-[#254A42]">
             Short moments for yourself
           </h3>
-          <button
-            type="button"
-            onClick={() => onNavigateTab('activities')}
-            className="inline-flex items-center gap-1 text-xs font-medium text-[#4D6C65] hover:text-[#254A42]"
-          >
-            <span>See all</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => onOpenActivity('tic-tac-toe')}
+              className="rounded-full border border-[#DCD8EC] bg-[#F3F1FA] px-2.5 py-1 text-[11px] font-medium text-[#254A42] hover:bg-[#EAE6F6]"
+            >
+              Little Moments (quick play)
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('activities')}
+              className="inline-flex items-center gap-1 py-1 text-xs font-medium text-[#4D6C65] hover:text-[#254A42]"
+            >
+              <span>See all</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

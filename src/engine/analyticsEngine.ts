@@ -1,6 +1,19 @@
 import type { SimulationState } from '../types/models.ts';
 import { containsProtectedInformation } from '../utils/privacyGuard.ts';
 import { daysBetween, hoursBetween, isSameCalendarDay, parseIsoMs } from '../utils/time.ts';
+import { isLittleMomentsTopic } from './littleMomentsGames.ts';
+
+export interface LittleMomentsAnalytics {
+  hasLittleMomentsData: boolean;
+  invitationsDelivered: number;
+  gameStarts: number;
+  gamesCompleted: number;
+  gamesExitedEarly: number;
+  enjoyedCount: number;
+  notForMeCount: number;
+  invitationsDismissed: number;
+  categoryOptOut: boolean;
+}
 
 export interface ProductAnalyticsReport {
   isSyntheticData: true;
@@ -37,6 +50,8 @@ export interface ProductAnalyticsReport {
   activityCompletionAfterDeliveryCount: number;
   attentionBudgetViolations: number;
   privacyViolationCount: number;
+  /** Play break telemetry (play duration never implies clinical improvement) */
+  littleMoments: LittleMomentsAnalytics;
 }
 
 /**
@@ -191,6 +206,58 @@ export function computeProductAnalytics(
 
   const privacyViolationCount = containsProtectedInformation(state).length;
 
+  const isPlayEvent = (name: string | undefined, cat: string | undefined) =>
+    cat === 'little_moments' || isLittleMomentsTopic(name);
+
+  const oppCatById = new Map(state.opportunities.map((o) => [o.id, o.category]));
+  const isPlayFeedback = (f: (typeof uniqueFeedback)[number]) =>
+    f.category === 'little_moments' ||
+    (f.opportunityId ? oppCatById.get(f.opportunityId) === 'little_moments' : false);
+
+  const lmInvitationsDelivered = deliveredNotifs.filter((n) => n.category === 'little_moments').length;
+  const lmGameStarts = state.activityEvents.filter(
+    (a) => a.type === 'exercise_started' && isPlayEvent(a.activityName, a.relatedCategory),
+  ).length;
+  const lmGamesCompleted = state.activityEvents.filter(
+    (a) => a.type === 'exercise_completed' && isPlayEvent(a.activityName, a.relatedCategory),
+  ).length;
+  const lmGamesExitedEarly = state.activityEvents.filter(
+    (a) => a.type === 'exercise_unfinished' && isPlayEvent(a.activityName, a.relatedCategory),
+  ).length;
+  const lmEnjoyedCount = uniqueFeedback.filter(
+    (f) => f.type === 'helpful' && isPlayFeedback(f),
+  ).length;
+  const lmNotForMeCount = uniqueFeedback.filter(
+    (f) => f.type === 'not_helpful' && isPlayFeedback(f),
+  ).length;
+  const lmInvitationsDismissed = deliveredNotifs.filter(
+    (n) => n.category === 'little_moments' && n.outcome === 'dismissed',
+  ).length;
+  const lmCategoryOptOut =
+    state.preferences.disabledCategories.includes('little_moments') ||
+    uniqueFeedback.some((f) => f.type === 'disable_category' && isPlayFeedback(f));
+
+  const littleMoments: LittleMomentsAnalytics = {
+    hasLittleMomentsData:
+      lmInvitationsDelivered > 0 ||
+      lmGameStarts > 0 ||
+      lmGamesCompleted > 0 ||
+      lmGamesExitedEarly > 0 ||
+      lmEnjoyedCount > 0 ||
+      lmNotForMeCount > 0 ||
+      lmInvitationsDismissed > 0 ||
+      lmCategoryOptOut ||
+      state.opportunities.some((o) => o.category === 'little_moments'),
+    invitationsDelivered: lmInvitationsDelivered,
+    gameStarts: lmGameStarts,
+    gamesCompleted: lmGamesCompleted,
+    gamesExitedEarly: lmGamesExitedEarly,
+    enjoyedCount: lmEnjoyedCount,
+    notForMeCount: lmNotForMeCount,
+    invitationsDismissed: lmInvitationsDismissed,
+    categoryOptOut: lmCategoryOptOut,
+  };
+
   return {
     isSyntheticData: true,
     hasData:
@@ -224,5 +291,6 @@ export function computeProductAnalytics(
     activityCompletionAfterDeliveryCount,
     attentionBudgetViolations,
     privacyViolationCount,
+    littleMoments,
   };
 }

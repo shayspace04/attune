@@ -1,3 +1,4 @@
+import { createLittleMomentsDemoInput } from '../data/syntheticFixtures.ts';
 import { SCENARIO_LIBRARY } from '../data/scenarioLibrary.ts';
 import type { OpportunityCategory, SimulationState, SupportOpportunity } from '../types/models.ts';
 import {
@@ -306,4 +307,117 @@ export function buildDailyVsQuietComparison(
     equalInactivityMode: equalizeDays !== null,
     profiles,
   };
+}
+
+export interface LittleMomentsComparisonProfile {
+  profileId: 'theo' | 'sam';
+  displayName: string;
+  engagementSummary: string;
+  chatContext: string;
+  preferencesSummary: string;
+  opportunityLabel: string;
+  proposedCopy: { title: string; body: string } | null;
+  finalDecision: string;
+  reason: string;
+  runtimeState: SimulationState;
+}
+
+/**
+ * Evaluates two fictional users with identical engagement history (3 completions in 4 days)
+ * but distinct playful-break preferences through ATTUNE's real engine.
+ */
+export function buildLittleMomentsComparison(
+  anchorIso: string,
+): LittleMomentsComparisonProfile[] {
+  const { theoInitial, samInitial, sharedEngagementTimestamps } =
+    createLittleMomentsDemoInput(anchorIso);
+  const chatTs = new Date(Date.parse(anchorIso) - 30 * 60 * 1000).toISOString();
+
+  const sharedActivities: Array<{
+    type: 'ACTIVITY_COMPLETED';
+    timestamp: string;
+    activityName: string;
+    associatedGoal: string;
+    durationMinutes: number;
+  }> = sharedEngagementTimestamps.map((ts) => ({
+    type: 'ACTIVITY_COMPLETED',
+    timestamp: ts,
+    activityName: 'box breathing',
+    associatedGoal: 'stay calm',
+    durationMinutes: 2,
+  }));
+
+  const theoResult = replayEventTimeline(theoInitial, [
+    ...sharedActivities,
+    {
+      type: 'CONVERSATION_SUBMITTED',
+      timestamp: chatTs,
+      text: "I don't feel like talking right now—I'd prefer a playful break with tic-tac-toe.",
+    },
+    {
+      type: 'TIME_ADVANCED',
+      timestamp: anchorIso,
+    },
+  ]);
+
+  const samResult = replayEventTimeline(samInitial, [
+    ...sharedActivities,
+    {
+      type: 'CONVERSATION_SUBMITTED',
+      timestamp: chatTs,
+      text: 'I like quick games sometimes, please stop sending me game invitations.',
+    },
+    {
+      type: 'PREFERENCE_UPDATED',
+      timestamp: new Date(Date.parse(chatTs) + 60_000).toISOString(),
+      partial: { disabledCategories: ['little_moments'] },
+    },
+    {
+      type: 'TIME_ADVANCED',
+      timestamp: anchorIso,
+    },
+  ]);
+
+  const summarize = (
+    profileId: 'theo' | 'sam',
+    state: SimulationState,
+    chat: string,
+  ): LittleMomentsComparisonProfile => {
+    const focus =
+      state.opportunities.find((o) => o.category === 'little_moments') ??
+      selectFocusOpportunity(state);
+    const dec = focus?.decisionHistory.at(-1) ?? state.lastCycleSummary?.decisions.at(-1) ?? null;
+    const reason = dec?.reasons[0];
+    const proposed = deriveProposedMessage(state, focus);
+
+    return {
+      profileId,
+      displayName: state.user.displayName,
+      engagementSummary: `${state.activityEvents.length} completed activities in 5 days • 0 dismissed notifications`,
+      chatContext: chat,
+      preferencesSummary: summarizePreferences(state),
+      opportunityLabel: focus
+        ? `${humanCategoryLabel(focus.category)} (${focus.status})`
+        : 'None generated (opted out)',
+      proposedCopy: proposed,
+      finalDecision: dec ? humanActionLabel(dec.action) : 'Chose not to send',
+      reason: reason
+        ? humanReasonLabel(reason.code, reason.message)
+        : 'User declined game invitations; respecting silent boundaries.',
+      runtimeState: state,
+    };
+  };
+
+  return [
+    summarize(
+      'theo',
+      theoResult.state,
+      "I don't feel like talking right now—I'd prefer a playful break with tic-tac-toe.",
+    ),
+    summarize(
+      'sam',
+      samResult.state,
+      'I like quick games sometimes, please stop sending me game invitations.',
+    ),
+  ];
 }

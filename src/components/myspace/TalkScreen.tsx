@@ -60,9 +60,13 @@ function buildPrototypeAcknowledgment(
     o.supportingEventIds.includes(event.id),
   );
   if (linkedOpp) {
+    const labelLower =
+      linkedOpp.category === 'little_moments'
+        ? 'Little Moments invitation'
+        : humanCategoryLabel(linkedOpp.category).toLowerCase();
     if (linkedOpp.status === 'CANCELLED') {
       return {
-        text: `Got it—I've cancelled the ${humanCategoryLabel(linkedOpp.category).toLowerCase()} for ${linkedOpp.activityHint ?? linkedOpp.associatedGoal ?? 'that activity'}.`,
+        text: `Got it—I've cancelled the ${labelLower} for ${linkedOpp.activityHint ?? linkedOpp.associatedGoal ?? 'that activity'}.`,
       };
     }
     if (linkedOpp.status === 'SCHEDULED' && linkedOpp.scheduledFor) {
@@ -75,7 +79,7 @@ function buildPrototypeAcknowledgment(
     }
     if (linkedOpp.status === 'DELIVERED') {
       return {
-        text: `Your ${humanCategoryLabel(linkedOpp.category).toLowerCase()} was delivered to your inbox.`,
+        text: `Your ${labelLower} was delivered to your inbox.`,
       };
     }
     if (linkedOpp.status === 'SUPPRESSED' || linkedOpp.status === 'DEFERRED') {

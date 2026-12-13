@@ -8,6 +8,7 @@ import type {
   SignalType,
   TemporalContext,
 } from '../types/models.ts';
+import { isLittleMomentsTopic } from './littleMomentsGames.ts';
 
 export const ALLOWED_SEMANTIC_SIGNAL_TYPES: readonly SignalType[] = [
   'requested_reminder',
@@ -84,9 +85,13 @@ export function mapSignalTypeToSuggestedCategory(
     case 'requested_reminder':
       return 'requested_reminder';
     case 'user_goal':
-      return 'goal_checkin';
+      return isLittleMomentsTopic(signal.associatedActivityOrGoal)
+        ? 'little_moments'
+        : 'goal_checkin';
     case 'preferred_activity':
-      return 'gentle_exercise';
+      return isLittleMomentsTopic(signal.associatedActivityOrGoal)
+        ? 'little_moments'
+        : 'gentle_exercise';
     case 'direct_feedback':
       return signal.associatedActivityOrGoal?.startsWith('feeling_tag:')
         ? 'reflection_prompt'

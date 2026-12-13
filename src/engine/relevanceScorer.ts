@@ -12,6 +12,7 @@ import {
   isWithinQuietHours,
   parseIsoMs,
 } from '../utils/time.ts';
+import { isLittleMomentsTopic } from './littleMomentsGames.ts';
 
 /**
  * Prototype relevance scoring weights.
@@ -66,6 +67,13 @@ function computeGoalAlignment(
     )
   ) {
     return 1;
+  }
+  if (
+    opportunity.category === 'little_moments' &&
+    (state.preferences.preferredActivities.some(isLittleMomentsTopic) ||
+      state.preferences.selectedGoals.some(isLittleMomentsTopic))
+  ) {
+    return 0.95;
   }
   if (opportunity.category === 'gentle_exercise' && state.preferences.preferredActivities.length > 0) {
     return 0.75;

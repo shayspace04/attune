@@ -33,7 +33,8 @@ When configured with server-side credentials (`LLM_API_KEY`, `LLM_BASE_URL`, `LL
 
 All delivery authority lives in deterministic, unit-tested TypeScript functions:
 
-- **Consent & Safety Enforcement** (`consentGovernor.ts`): Opt-in check, device notification check, explicit pause / request-for-space suppression, disabled category blocking, safety-sensitive exclusion from optional nudges.
+- **Deterministic Game Logic (`littleMomentsGames.ts`):** Pure TypeScript rules for Tic-Tac-Toe (`chooseDeterministicBotMove`, win/draw detection) and Fisher-Yates Memory Match card shuffling with zero rigged outcomes, zero streaks, and zero forced timers.
+- **Consent & Safety Enforcement** (`consentGovernor.ts`): Opt-in check, device notification check, explicit pause / request-for-space suppression, disabled category blocking (including independent `little_moments` opt-out), safety-sensitive exclusion from optional nudges.
 - **Opportunity Lifecycle** (`opportunityDetector.ts`, `scheduler.ts`): Creation of bounded, expiring opportunities; deduplication; multi-opportunity prioritization.
 - **Attention Budget** (`attentionBudget.ts`): Per-day cap (1 optional), 7-day rolling cap (3 optional), 24h cooldown, automatic tightening after repeated dismissals.
 - **Pre-Delivery Revalidation** (`deliveryRevalidator.ts`): Cancels reminders when matching activities are completed before delivery or consent is withdrawn; defers during quiet hours; expires stale items.
@@ -46,6 +47,7 @@ All delivery authority lives in deterministic, unit-tested TypeScript functions:
 | Idea Evaluated | Decision | Rationale |
 |---|---|---|
 | Analyzing typed-and-deleted messages (*draft hesitation inference*) | **Rejected** | Unsent text is not consent to disclose; hesitation does not reliably reflect distress; monitoring drafts erodes user trust. Replaced with **The Unspoken Moment** zero-tracking options. |
+| Inferring loneliness from inactivity or offering play as a relationship replacement | **Rejected** | Inactivity, browsing, or boredom never establish loneliness or emotional distress. **Little Moments** is strictly scoped as an optional light-hearted break—not therapy, a gaming platform, streaks/leaderboards, or a simulated human relationship. |
 | Treating inactivity alone as a signal of emotional distress | **Rejected** | Inactivity is ambiguous (travel, improvement, routine shift, fatigue). Same inactivity duration yields different decisions depending on preferences & space requests. |
 | Optimizing strictly for notification opens / app engagement | **Rejected** | High notification volume can burn attention budget and cause annoyance or opt-outs. Intentional silence is treated as a valid successful decision. |
 | Allowing LLM JSON output to directly fire notifications | **Rejected** | Unsafe & non-deterministic; hallucinations or prompt injection could violate consent or clinical caution. LLM outputs must pass schema + evidence checks and deterministic governance. |

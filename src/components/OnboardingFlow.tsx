@@ -21,6 +21,7 @@ const INTEREST_OPTIONS = [
   { id: 'breathing', label: 'Two-minute breathing', goal: 'stay calm', activity: 'box breathing' },
   { id: 'quiet_pause', label: 'Quiet pause', goal: 'take a breath', activity: 'quiet pause' },
   { id: 'wind_down', label: 'Evening wind-down', goal: 'sleep wind-down', activity: 'grounding' },
+  { id: 'little_moments', label: 'Little moments (quick games)', goal: 'light-hearted break', activity: 'tic-tac-toe' },
 ] as const;
 
 const WINDOW_PRESETS: Array<{ id: string; label: string; window: NotificationWindow }> = [
