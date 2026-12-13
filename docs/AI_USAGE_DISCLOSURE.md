@@ -67,5 +67,5 @@ Before submitting or presenting ATTUNE as their own assignment deliverable, the 
 - [ ] Personally walkthrough the Entry → Onboarding → `My Space` → `Behind the Nudge` experience in a browser to verify tone, visual pacing, and narrative fit for Wysa's brief.
 - [ ] Personally read and approve the notification templates (`src/data/templates.ts`) and activity prompts (`src/components/myspace/ActivitiesScreen.tsx`), recognizing they are unreviewed prototype copy.
 - [ ] Personally type original synthetic messages into `Talk` (including a preference change, reminder request, and clear-draft action) and verify how `Decisions` and `Insights` explain them.
-- [ ] Review [ONE_PAGE_WRITEUP.md](file:///C:/Users/SHAYEL/OneDrive/Documents/ATTUNE/docs/ONE_PAGE_WRITEUP.md) and [DEMO_WALKTHROUGH.md](file:///C:/Users/SHAYEL/OneDrive/Documents/ATTUNE/docs/DEMO_WALKTHROUGH.md) to ensure every argument matches what they plan to defend in interviews.
+- [ ] Review [ONE_PAGE_WRITEUP.md](ONE_PAGE_WRITEUP.md) and [DEMO_WALKTHROUGH.md](DEMO_WALKTHROUGH.md) to ensure every argument matches what they plan to defend in interviews.
 - [ ] Confirm `.env` credentials are not committed if uploading to GitHub or configuring Vercel environment variables separately.

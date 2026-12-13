@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { handleExtractContextHttp } from '../api/extract-context.ts';
+import {
+  handleExtractContextHttp,
+  resetEndpointRateLimitsForTest,
+} from '../api/extract-context.ts';
 import { createCustomUserState } from '../src/data/syntheticFixtures.ts';
 import { RemoteApiSemanticExtractor } from '../src/engine/remoteSemanticExtractor.ts';
 import { LocalBaselineSemanticExtractor } from '../src/engine/semanticExtractor.ts';
@@ -515,5 +518,47 @@ describe('ATTUNE Phase 2 — Context Understanding & Sequential Preference Recon
     state = runEvaluationCycle(state, t0);
     expect(state.notificationEvents).toHaveLength(0);
     expect(state.lastCycleSummary?.reconciledContext?.conflicts.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('enforces max_tokens completion cap and public Vercel / LIVE_AI_ENABLED=false quota safeguards', async () => {
+    resetEndpointRateLimitsForTest();
+    let capturedBody: Record<string, unknown> = {};
+    const okRes = await extractWithOpenAiCompatibleAdapter(
+      [makeEvent('ev_tok', 'Please remind me to stretch tomorrow morning.')],
+      NOW,
+      {
+        env: { LLM_API_KEY: 'mock-key-not-real' },
+        fetchImpl: async (_url, init) => {
+          capturedBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+          return new Response(JSON.stringify({ choices: [{ message: { content: '{"signals":[]}' } }] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        },
+      },
+    );
+    expect(okRes.mode).toBe('llm_live');
+    expect(capturedBody['max_tokens']).toBe(600);
+
+    // LIVE_AI_ENABLED=false forces transparent local_fallback without network call
+    const disabledRes = await handleExtractContextHttp(
+      'POST',
+      { events: [makeEvent('ev_off', 'Please remind me to journal.')], evaluatedAt: NOW },
+      { LLM_API_KEY: 'mock-key-not-real', LIVE_AI_ENABLED: 'false' },
+      'safeguard_client_1',
+    );
+    expect(disabledRes.statusCode).toBe(200);
+    expect((disabledRes.payload as { mode: string }).mode).toBe('local_fallback');
+
+    // Public Vercel without shared Upstash Redis fails safe to bounded local mode
+    const vercelUnshared = await handleExtractContextHttp(
+      'POST',
+      { events: [makeEvent('ev_v', 'Please remind me to journal.')], evaluatedAt: NOW },
+      { LLM_API_KEY: 'mock-key-not-real', VERCEL: '1' },
+      'safeguard_client_2',
+    );
+    expect(vercelUnshared.statusCode).toBe(200);
+    expect((vercelUnshared.payload as { providerName: string }).providerName).toContain('quota-guarded');
+    resetEndpointRateLimitsForTest();
   });
 });

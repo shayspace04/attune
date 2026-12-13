@@ -19,6 +19,11 @@ export interface LlmAdapterEnv {
   LLM_API_KEY?: string;
   LLM_BASE_URL?: string;
   LLM_MODEL?: string;
+  LIVE_AI_ENABLED?: string;
+  VERCEL?: string;
+  ALLOW_UNSHARED_PUBLIC_LIVE_AI?: string;
+  UPSTASH_REDIS_REST_URL?: string;
+  UPSTASH_REDIS_REST_TOKEN?: string;
 }
 
 export interface LlmAdapterOptions {
@@ -220,6 +225,7 @@ export async function extractWithOpenAiCompatibleAdapter(
       body: JSON.stringify({
         model,
         temperature: 0,
+        max_tokens: 600,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },

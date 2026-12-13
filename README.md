@@ -2,42 +2,157 @@
 
 **Support that listens before it acts.**
 
-ATTUNE is an independent product prototype for **Problem 2 — Personalised Nudges** (Wysa Product & Insights Intern recruitment assignment), exploring context-aware support intelligence, semantic context reconciliation, IANA timezone scheduling, and strict privacy boundaries between conversations.
-
-> **Disclaimer:** ATTUNE is an independent prototype using synthetic demonstration data exclusively. It does not imply affiliation with Wysa, access to proprietary Wysa systems, or that the explored capabilities are absent from Wysa's existing product. All scoring weights, uncertainty heuristics, and frequency caps are prototype assumptions, not clinically validated parameters.
+> **Wysa Product & Insights Intern Assignment — Problem 2: Personalised Nudges**
+> *Independent exploratory product prototype using fictional synthetic data and simulated notification delivery.*
 
 ---
 
-## Five Workspaces
+## Live Demonstration
 
-1. **Journey Studio** *(Primary reviewer entry point)*: 8 seeded synthetic scenarios (7–21 days of raw events replayed dynamically), chronological playback (`Play` / `Pause` / `Next Event` / `Reset`), arbitrary user creation, simulated user clock & DST/timezone controls.
-2. **Experience**: Simulated mobile-style application view, conversation history, *The Unspoken Moment* transient composer + 4 low-pressure alternatives, consent/preference toggles, and simulated notification inbox with persistent feedback controls.
-3. **Support Intelligence**: Full Support Opportunity lifecycle inspection (`DETECTED → VALIDATED → SCHEDULED / DEFERRED / DELIVERED / SUPPRESSED / CANCELLED / EXPIRED`), evidence provenance, relevance breakdowns, and decision histories.
-4. **Decisions**: Explainable governance checks, semantic extraction mode transparency (`llm_live`, `local_baseline`, `local_fallback`, `abstained`), context reconciliation, attention budget, and rejected alternatives.
-5. **Insights**: Live computed product analytics from recorded synthetic events, 3-strategy runtime comparison (`Generic Scheduled` vs. `Behaviour-Based` vs. `ATTUNE`), and prototype assumptions/trade-offs.
+- **Deployment status:** Pending manual Vercel deployment approval (local preview verified at `http://localhost:5173/`).
+- **Important:** Do not submit real personal or mental-health information into the prototype. Use fictional synthetic messages only.
 
-## Scripts
+---
 
-```bash
-npm install
-npm run lint        # Run oxlint across src/, api/, and tests/
-npm run typecheck   # Strict TypeScript check across app, server/api, and tests
-npm test            # Run Vitest unit, semantic, timezone, property & DOM privacy tests
-npm run test:e2e    # Run Playwright real-browser Chromium end-to-end tests
-npm run build       # TypeScript check + Vite production bundle
-npm run dev         # Start local Phase 3 app + /api/extract-context dev middleware
+## The Problem
+
+Most digital engagement engines treat user silence as churn risk and push harder to bring people back.
+
+In mental wellbeing, **inactivity is ambiguous**: someone may feel better, be traveling, be busy at work, feel tired of notifications, or intentionally want space. Simply pinging every quiet user risks eroding trust, causing annoyance, or pressuring people at the wrong moment.
+
+ATTUNE asks one product question before interrupting anyone:
+
+> **Does this moment deserve an interruption?**
+
+---
+
+## What ATTUNE Does
+
+ATTUNE separates **semantic understanding** (what a user explicitly asked for or shared in submitted chats) from **deterministic policy governance** (whether consent, quiet hours, frequency limits, and recency actually justify a notification).
+
+The prototype connects two live views over one authoritative state:
+
+1. **`My Space` (Consumer Wellbeing Experience):** Consent-first onboarding, calm daily check-ins, conversational `Talk`, timed `Activities` (breathing, short reflection, quiet pause), a simulated `Inbox`, and full `You` privacy/frequency controls.
+2. **`Behind the Nudge` (Product & Decision Intelligence):** Dynamic scenario playback (`Journey Studio`), visual opportunity lifecycles (`Support Opportunities`), explainable policy & lock-screen checks (`Decisions`), and runtime-computed metrics + comparisons (`Insights`).
+
+---
+
+## Product Screenshots
+
+| Welcome Entry | My Space (Home) | Talk & The Unspoken Moment |
+| :---: | :---: | :---: |
+| ![Entry](docs/screenshots/entry.png) | ![Home](docs/screenshots/home.png) | ![Talk](docs/screenshots/talk.png) |
+
+| Decision Explainability | Insights & Daily vs. Quiet Comparison | Mobile Space (390×844) |
+| :---: | :---: | :---: |
+| ![Decisions](docs/screenshots/decisions.png) | ![Insights](docs/screenshots/insights_comparison.png) | ![Mobile](docs/screenshots/mobile_home.png) |
+
+---
+
+## Core Product Differentiators
+
+- **Signals from Chat AND Engagement:** Combines explicitly stated goals, reminder requests, schedule changes, space requests, and feedback with session frequency, completed or unfinished activities, and notification dismissals—without ever equating inactivity with distress.
+- **Support Opportunity Lifecycle:** Potential nudges are tracked cleanly (`DETECTED → SCHEDULED / DEFERRED / SUPPRESSED / CANCELLED / EXPIRED / DELIVERED`) and revalidated right before delivery (e.g., completing reflection early cancels that evening's pending reminder automatically).
+- **Attention Budget & Intentional Silence:** Default prototype limits (`1 optional/day`, `3 optional/7 days`, `24h cooldown`, tightened to `48h` / `2 per week` after dismissals) prevent repetition. Choosing *not* to interrupt is surfaced as a successful system outcome.
+- **The Unspoken Moment:** Users do not need to type to receive support. Permanently available low-pressure options (`I don't know what to say`, `Choose how I'm feeling`, `Take a quiet moment`, `Try a short activity`, `Continue later`) work with zero typing. **Unsent drafts remain strictly transient in browser state—never read, logged, stored, or sent over network.**
+- **Lock-Screen Privacy:** Notification templates never quote raw private conversation snippets, diagnose mental health, or rely on streaks/guilt.
+
+---
+
+## Daily User vs. Quiet User Comparison
+
+Inside **`Behind the Nudge → Insights`**, ATTUNE evaluates four fictional profiles dynamically from event histories (with a toggle to hold quiet and space users at an **identical 6-day inactivity duration**):
+
+| Persona | Engagement Pattern | Runtime Context & Preferences | Resulting Decision |
+|---|---|---|---|
+| **Mira** *(Consistent daily)* | Regular evening reflections, positive feedback | Active goal + evening window | **Delivers** gentle reflection check-in inside her evening window |
+| **Noah** *(Gone quiet 6d)* | Previously regular, quiet 6d during travel | Morning preference, no space request | **Offers** light optional breathing activity (zero distress assumed) |
+| **Maya** *(Quiet 6d + space)* | Completed activity earlier, paused optional | Explicitly asked for space this week | **Chose not to send** (`You asked for some quiet space`) |
+| **Priya** *(Notification fatigue)* | Dismissed prior nudges, `not helpful` feedback | Tightened cooldown & 7-day cap | **Chose not to send** (`Weekly gentle-reminder limit reached`) |
+
+---
+
+## Architecture & Runtime Data Flow
+
+```text
+Submitted Chat + Activity + Consent/Preference Events
+  │
+  ├─► Protected Boundary Guard (rejects/excludes unsent drafts & clipboard/keystrokes)
+  │
+  ├─► Semantic Context Layer (`/api/extract-context` LLM adapter or Local Fallback)
+  │     └─► Schema validation & verbatim evidence grounding (abstain if uncertain)
+  │
+  ├─► Context Observer & Preference Reconciler (latest explicit preference supersedes older notes)
+  │
+  ├─► Opportunity Detector + Consent & Safety Governor (consent, space, quiet hours, completion check)
+  │
+  ├─► Relevance Scorer + Attention Budget (configurable prototype weights; 1/day, 3/7d)
+  │
+  └─► Scheduler & Pre-Delivery Revalidator ─► Simulated Inbox / Cancelled / Suppressed ─► Insights & Feedback
 ```
 
-## Documentation
+An LLM never autonomously sends notifications; deterministic TypeScript policy owns every gate.
 
-- [Product Brief](docs/PRODUCT_BRIEF.md)
-- [Product Requirements](docs/PRODUCT_REQUIREMENTS.md)
-- [Product Decisions & Analytics Guide](docs/PRODUCT_DECISIONS_GUIDE.md)
-- [System Architecture](docs/ARCHITECTURE.md)
-- [Semantic Intelligence](docs/SEMANTIC_INTELLIGENCE.md)
-- [AI Usage & Validation](docs/AI_USAGE_AND_VALIDATION.md)
-- [Decision Policy & Scoring](docs/DECISION_POLICY.md)
-- [Privacy and Safety](docs/PRIVACY_AND_SAFETY.md)
-- [Assumptions & Limitations](docs/ASSUMPTIONS.md)
-- [Test Plan](docs/TEST_PLAN.md)
-- [Decision Log](docs/DECISION_LOG.md)
+---
+
+## Privacy Boundaries
+
+- **Explicit signals used:** Consent switches, requested reminders, user-chosen goals, preferred windows, quiet hours, category toggles, space requests, and helpfulness feedback.
+- **Implicit signals used (non-diagnostic):** Session cadence, elapsed inactivity duration, completed/unfinished activities, and notification opens/dismissals.
+- **Protected & excluded:** Unsent composer text, deleted drafts, keystrokes, typing cadence, and undisclosed background text. Clicking **`Clear Draft`** resets React state silently with zero pop-ups, network requests, or storage persistence.
+- **Before External AI Calls:** Users must check an inline **Synthetic data only** acknowledgment checkbox in `Talk` before clicking `Send`.
+
+---
+
+## Local Setup & Testing
+
+```bash
+git clone <your-repo-url> attune
+cd attune
+npm install
+npm run dev         # App + /api/extract-context middleware at http://localhost:5173
+```
+
+### Verification Commands
+
+```bash
+npm run lint        # oxlint across src/, api/, and tests/
+npm run typecheck   # Strict TypeScript compilation check
+npm test            # Vitest suite (unit, semantic, timezone, property invariants & DOM tests)
+npm run test:e2e    # Playwright Chromium real-browser tests across Desktop/Tablet/Mobile
+npm run build       # Production client bundle (dist/)
+```
+
+---
+
+## Optional Semantic Provider Configuration
+
+ATTUNE runs cleanly offline with zero credentials using a limited lexical baseline (`LocalBaselineSemanticExtractor`). To enable live OpenAI-compatible semantic extraction on **`/api/extract-context`**:
+
+1. Copy `.env.example` to `.env` locally (never commit `.env`, and never use `VITE_` prefixes for API keys).
+2. Set server-side variables:
+   ```ini
+   LLM_API_KEY=your_server_side_api_key
+   LLM_BASE_URL=https://api.groq.com/openai/v1
+   LLM_MODEL=openai/gpt-oss-120b
+   ```
+3. **Public Deployment Quota Safeguards:** `api/extract-context.ts` enforces POST-only, 16 KB max request size, 12s timeout, `max_tokens: 600`, privacy validation, and per-client rate limiting. On multi-instance Vercel (`VERCEL=1`), ATTUNE **fails closed to quota-protected local mode** unless shared Upstash Redis limits (`UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`) are configured or `LIVE_AI_ENABLED=false` is explicitly set.
+
+---
+
+## Documentation, Assumptions & Known Limitations
+
+- [One-Page Product Write-Up](docs/ONE_PAGE_WRITEUP.md)
+- [Wysa Assignment Traceability & Compliance Matrix](docs/WYSA_ASSIGNMENT_COMPLIANCE.md)
+- [AI Usage Disclosure & Validation Split](docs/AI_USAGE_DISCLOSURE.md)
+- [Product Assumptions & Defaults](docs/ASSUMPTIONS.md)
+- [Video Demo Walkthrough](docs/DEMO_WALKTHROUGH.md)
+- [Button-by-Button Functional Audit](docs/BUTTON_AUDIT.md)
+- [Decision Policy & Scoring](docs/DECISION_POLICY.md) • [Privacy & Safety](docs/PRIVACY_AND_SAFETY.md) • [Semantic Intelligence](docs/SEMANTIC_INTELLIGENCE.md)
+
+### Known Limitations
+- Simulated notification inbox and controllable simulation clock only (no mobile OS `APNs`/`FCM` push integration).
+- Scoring weights, uncertainty values, and budget limits (`1/day`, `3/7d`, `24h` cooldown) are unvalidated prototype assumptions.
+- Notification templates and exercise copy have not received clinical or editorial review.
+- Counterfactual real-world user outcomes (actual retention, longitudinal helpfulness elasticity) cannot be inferred from synthetic simulation alone.
+- ATTUNE does not diagnose mental-health conditions or perform clinical crisis detection.

@@ -30,6 +30,8 @@ interface TalkScreenProps {
     relatedCategory?: OpportunityCategory,
   ) => void;
   onOpenActivity: (activityKey: string) => void;
+  externalSendAcknowledged?: boolean;
+  onChangeExternalSendAck?: (acknowledged: boolean) => void;
 }
 
 const FEELING_CHIPS = ['Calm', 'Tired', 'Unsettled', 'Focused', 'Prefer not to say'] as const;
@@ -131,17 +133,23 @@ export function TalkScreen({
   onSubmitConversation,
   onLogActivity,
   onOpenActivity,
+  externalSendAcknowledged,
+  onChangeExternalSendAck,
 }: TalkScreenProps) {
   const [draftText, setDraftText] = useState('');
   const [showFeelings, setShowFeelings] = useState(false);
   const [quietNote, setQuietNote] = useState<string | null>(null);
+  const [localAck, setLocalAck] = useState(false);
+
+  const isSendAcknowledged = externalSendAcknowledged ?? localAck;
+  const setSendAcknowledged = onChangeExternalSendAck ?? setLocalAck;
 
   const tz = simulation.user.timezone;
   const extraction = simulation.lastCycleSummary?.extractionResult;
 
   const handleSubmit = () => {
     const trimmed = draftText.trim();
-    if (!trimmed) return;
+    if (!trimmed || !isSendAcknowledged) return;
     setQuietNote(null);
     onSubmitConversation(trimmed);
     setDraftText('');
@@ -333,6 +341,18 @@ export function TalkScreen({
             className="w-full rounded-2xl border border-[#D8D1C4] bg-white px-3.5 py-2.5 text-sm text-[#254A42] placeholder:text-[#7D918A] focus:border-[#254A42] focus:outline-none"
           />
 
+          <label className="flex items-start gap-2 rounded-2xl border border-[#E4DFD3] bg-[#F7F5EF] px-3 py-2 text-[11px] text-[#3B5951] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isSendAcknowledged}
+              onChange={(e) => setSendAcknowledged(e.target.checked)}
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#254A42]"
+            />
+            <span>
+              <strong>Synthetic data only:</strong> Do not enter real sensitive information. I acknowledge that submitted messages may be processed by ATTUNE&apos;s semantic endpoint (unsent drafts stay strictly local).
+            </span>
+          </label>
+
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-[11px] text-[#4D6C65]">
               Your words stay yours until you choose to share them.
@@ -350,7 +370,7 @@ export function TalkScreen({
               <button
                 type="button"
                 onClick={handleSubmit}
-                disabled={!draftText.trim() || requestStatus.phase === 'loading'}
+                disabled={!draftText.trim() || !isSendAcknowledged || requestStatus.phase === 'loading'}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#254A42] px-4 py-1.5 text-xs font-semibold text-[#F7F5EF] transition hover:bg-[#1B3832] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Send className="h-3.5 w-3.5" aria-hidden="true" />

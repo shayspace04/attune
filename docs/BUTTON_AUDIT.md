@@ -36,6 +36,7 @@ Verified in **Playwright Chromium** (`tests/e2e/attune.spec.ts`) and **Vitest + 
 | **Talk** | `Take a quiet moment` / `Continue later` | `logActivity` (`took_a_moment`/`continued_later`) | `activityEvents`, `signals` | Respects explicit request for space | Pass (E2E Tests 1, 4) |
 | **Talk** | `Try a short activity` | `onOpenActivity('breathing')` | `mySpaceTab='activities'` | Opens breathing activity | Pass (E2E Test 4) |
 | **Talk** | Message textarea + `Clear Draft` | `setDraftText('')` | Local React state only | Silently clears input; 0 pop-ups, 0 API/LS trace | Pass (E2E Test 1 & Vitest) |
+| **Talk** | `Synthetic data only` ack checkbox | `setExternalSendAcknowledged` | Boolean session state | Unchecked by default; unlocks `Send` only after explicit confirmation | Pass (E2E Tests 1, 2, 4) |
 | **Talk** | `Send` / Enter key | `submitMessage` -> `/api/extract-context` | `conversationEvents`, `opportunities` | Runs real semantic extraction & engine cycle | Pass (E2E Tests 1, 2, 4) |
 | **Activities** | `Start ...` / `Pause timer` / `Resume timer` | `ACTIVITY_STARTED`, local timer | `activityEvents`, timer | Runs activity countdown timer | Pass (E2E Tests 1, 4) |
 | **Activities** | `Mark Complete` / `Complete now` | `ACTIVITY_COMPLETED` | `activityEvents`, revalidates opps | Logs completion and cancels matching scheduled reminders | Pass (E2E Tests 1, 4) |

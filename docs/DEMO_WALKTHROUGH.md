@@ -22,7 +22,7 @@
 ### Part 2 — Chats + Engagement → Support Opportunity → Timing & Lock-Screen Copy (0:45 – 1:45)
 4. Expand **`Reviewer Walkthrough Tools`** at bottom → select **`A. Consistent daily reflection`** (**Mira**) → collapse tools.
 5. In **`Home`**, note Mira's recent activity (`Completed journaling`) and click **`Start a conversation`**.
-6. In **`Talk`**, type an original message: `Could you remind me to journal tomorrow evening?` and click **`Send`**.
+6. In **`Talk`**, check **`Synthetic data only`** confirmation box, type an original message: `Could you remind me to journal tomorrow evening?`, and click **`Send`**.
 7. Switch to **`Behind the Nudge → Support Opportunities`**: inspect **`Requested reminder — journal`** (`Scheduled`, local timezone timestamp, expandable **`Technical details & provenance`**).
 8. Switch to **`Decisions`**: trace **`1. What changed?`** → **`2. What ATTUNE considered`** → **`3. What ATTUNE decided`** → **`4. Why`**, plus the **`Lock-Screen Preview`** (showing gentle optional phrasing with zero private conversation text).
 

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const SCREENSHOT_DIR =
-  'C:/Users/SHAYEL/.gemini/antigravity/brain/0df6718f-77f2-4745-8fc8-6e5aa1a5abdd/screenshots';
+  process.env.ATTUNE_SCREENSHOT_DIR ?? 'test-results/screenshots';
 
 async function checkNoHorizontalOverflow(page: Page) {
   const hasOverflow = await page.evaluate(
@@ -65,10 +65,12 @@ test.describe('ATTUNE Product Redesign — Full Walkthrough, Live Intelligence &
     await expect(page.getByRole('heading', { name: /Mira/ })).toBeVisible();
     await page.screenshot({ path: `${SCREENSHOT_DIR}/redesign_03_home.png`, fullPage: true });
 
-    // 4-6. Navigate to Talk -> submit reminder request for tomorrow evening -> verify opportunity scheduled
+    // 4-6. Navigate to Talk -> confirm synthetic-data notice -> submit reminder request -> verify opportunity scheduled
     await page.getByRole('button', { name: 'Start a conversation' }).click();
     const composer = page.getByLabel('Conversation message input');
     await composer.fill('Could you remind me to journal tomorrow evening?');
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
+    await page.getByLabel(/Synthetic data only:/i).check();
     await page.getByRole('button', { name: 'Send', exact: true }).click();
 
     await expect(page.getByText('Could you remind me to journal tomorrow evening?').last()).toBeVisible();
@@ -250,6 +252,7 @@ test.describe('ATTUNE Product Redesign — Full Walkthrough, Live Intelligence &
     await page.getByRole('button', { name: 'Open Taro\'s Space' }).click();
     await page.getByRole('navigation', { name: 'My Space navigation' }).getByRole('button', { name: 'Talk' }).click();
     const composer = page.getByLabel('Conversation message input');
+    await page.getByLabel(/Synthetic data only:/i).check();
     await composer.fill('Could you remind me to journal tomorrow evening?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(page.getByRole('button', { name: /Sending/i })).toBeHidden({ timeout: 15000 });
@@ -354,6 +357,7 @@ test.describe('ATTUNE Product Redesign — Full Walkthrough, Live Intelligence &
 
     // Submit an unseen tentative/schedule-changed message to exercise live/fallback semantic extraction
     const composer = page.getByLabel('Conversation message input');
+    await page.getByLabel(/Synthetic data only:/i).check();
     await composer.fill('Could you remind me to try stretch breathing tomorrow morning?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(page.getByRole('button', { name: /Sending/i })).toBeHidden({ timeout: 15000 });

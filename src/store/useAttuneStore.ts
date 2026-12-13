@@ -208,6 +208,7 @@ export function useAttuneStore() {
   const [reviewerToolbarOpen, setReviewerToolbarOpen] = useState<boolean>(false);
   const [highlightedActivityId, setHighlightedActivityId] = useState<string | null>(null);
   const [preferenceNotice, setPreferenceNotice] = useState<string | null>(null);
+  const [externalSendAcknowledged, setExternalSendAcknowledged] = useState<boolean>(false);
 
   const [extractionModePref, setExtractionModePref] = useState<'auto_server' | 'local_only'>(
     'auto_server',
@@ -719,6 +720,7 @@ export function useAttuneStore() {
     setLastChangeSummary(fresh.lastChangeSummary);
     setAppView('entry');
     setPreferenceNotice(null);
+    setExternalSendAcknowledged(false);
   }, []);
 
   const analytics = computeProductAnalytics(simulation, clockIso);
@@ -741,6 +743,8 @@ export function useAttuneStore() {
     setHighlightedActivityId,
     preferenceNotice,
     setPreferenceNotice,
+    externalSendAcknowledged,
+    setExternalSendAcknowledged,
     simulation,
     clockIso,
     activeScenarioId,

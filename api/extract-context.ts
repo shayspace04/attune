@@ -1,3 +1,4 @@
+import { LocalBaselineSemanticExtractor } from '../src/engine/semanticExtractor.ts';
 import { extractWithOpenAiCompatibleAdapter, type LlmAdapterEnv } from '../src/server/llmSemanticAdapter.ts';
 import type { ConversationEvent } from '../src/types/models.ts';
 import { assertPermittedConversationEvent, containsProtectedInformation } from '../src/utils/privacyGuard.ts';
@@ -17,6 +18,7 @@ export interface VercelLikeResponse {
 const MAX_REQUEST_BYTES = 16_384;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 30;
+const GLOBAL_DAILY_MAX_REQUESTS = 150;
 
 const requestLogByClient = new Map<string, number[]>();
 
@@ -36,15 +38,88 @@ function checkRateLimit(clientKey: string, nowMs: number): boolean {
   return true;
 }
 
+async function checkSharedUpstashRateLimit(
+  env: LlmAdapterEnv,
+  clientKey: string,
+): Promise<{ allowed: boolean; reason?: string }> {
+  const url = env.UPSTASH_REDIS_REST_URL?.trim();
+  const token = env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  if (!url || !token) {
+    return { allowed: true };
+  }
+
+  const dayBucket = new Date().toISOString().slice(0, 10);
+  const minuteBucket = Math.floor(Date.now() / RATE_LIMIT_WINDOW_MS);
+  const safeClient = clientKey.replace(/[^a-zA-Z0-9.:_-]/g, '_').slice(0, 64);
+
+  try {
+    const pipelineRes = await fetch(`${url.replace(/\/+$/, '')}/pipeline`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify([
+        ['INCR', `attune:rl:ip:${safeClient}:${minuteBucket}`],
+        ['EXPIRE', `attune:rl:ip:${safeClient}:${minuteBucket}`, 120],
+        ['INCR', `attune:rl:global:${dayBucket}`],
+        ['EXPIRE', `attune:rl:global:${dayBucket}`, 90_000],
+      ]),
+    });
+
+    if (!pipelineRes.ok) {
+      return { allowed: false, reason: `Shared limiter check returned HTTP ${pipelineRes.status}.` };
+    }
+
+    const results = (await pipelineRes.json()) as Array<{ result?: number }>;
+    const ipCount = Number(results?.[0]?.result ?? 0);
+    const globalCount = Number(results?.[2]?.result ?? 0);
+
+    if (ipCount > RATE_LIMIT_MAX_REQUESTS) {
+      return { allowed: false, reason: 'Per-client shared rate limit exceeded.' };
+    }
+    if (globalCount > GLOBAL_DAILY_MAX_REQUESTS) {
+      return { allowed: false, reason: 'Daily public demonstration AI quota reached.' };
+    }
+    return { allowed: true };
+  } catch {
+    return { allowed: false, reason: 'Shared quota store unreachable.' };
+  }
+}
+
+function buildPublicSafeguardFallback(
+  events: readonly ConversationEvent[],
+  evaluatedAt: string,
+  reason: string,
+) {
+  const baseline = new LocalBaselineSemanticExtractor();
+  const localOut = baseline.extract(events, evaluatedAt);
+  return {
+    ...localOut,
+    providerName: `${baseline.providerName} (quota-guarded local mode)`,
+    isLocalBaseline: true,
+    mode: 'local_fallback' as const,
+    status: 'failed_fallback' as const,
+    errorCode: 'MISSING_CREDENTIALS' as const,
+    fallbackReason: reason,
+    notes: [
+      reason,
+      'Running safely in transparent limited local baseline mode without calling external paid APIs.',
+    ],
+  };
+}
+
 /**
  * Pure request handler shared by Vercel Serverless Function (`api/extract-context.ts`)
  * and local Vite dev middleware.
  *
- * Public-deployment protections:
- * - Method check (POST only)
- * - Request size cap (16 KB)
- * - Per-instance sliding-window rate limit (NOTE: in-memory Map bounds a single warm
- *   serverless container only; distributed multi-instance deployments require shared store)
+ * Public-deployment safeguards:
+ * - Method check (POST only) + JSON validation + 16 KB payload limit
+ * - Per-instance rate limiter PLUS optional cross-instance Upstash Redis quota
+ * - Public Vercel safeguard: unless `UPSTASH_REDIS_REST_URL` is configured or
+ *   `ALLOW_UNSHARED_PUBLIC_LIVE_AI === 'true'`, public multi-instance runs fail closed
+ *   to transparent local baseline rather than exposing an unguarded paid endpoint
+ * - Supports `LIVE_AI_ENABLED=false` kill-switch
  * - Privacy boundary validation (rejects unsent/protected fields)
  * - Never logs raw user message content or server credentials
  */
@@ -68,14 +143,26 @@ export async function handleExtractContextHttp(
     };
   }
 
-  if (!rawBody || typeof rawBody !== 'object') {
+  let parsedBody = rawBody;
+  if (typeof rawBody === 'string') {
+    try {
+      parsedBody = JSON.parse(rawBody);
+    } catch {
+      return {
+        statusCode: 400,
+        payload: { error: 'Invalid JSON request body.' },
+      };
+    }
+  }
+
+  if (!parsedBody || typeof parsedBody !== 'object') {
     return {
       statusCode: 400,
       payload: { error: 'Request body must be a JSON object.' },
     };
   }
 
-  const serializedSize = Buffer.byteLength(JSON.stringify(rawBody), 'utf8');
+  const serializedSize = Buffer.byteLength(JSON.stringify(parsedBody), 'utf8');
   if (serializedSize > MAX_REQUEST_BYTES) {
     return {
       statusCode: 413,
@@ -83,7 +170,7 @@ export async function handleExtractContextHttp(
     };
   }
 
-  const bodyObj = rawBody as { events?: unknown; evaluatedAt?: unknown };
+  const bodyObj = parsedBody as { events?: unknown; evaluatedAt?: unknown };
   if (!Array.isArray(bodyObj.events) || typeof bodyObj.evaluatedAt !== 'string') {
     return {
       statusCode: 400,
@@ -116,6 +203,49 @@ export async function handleExtractContextHttp(
       };
     }
     events.push(ev);
+  }
+
+  if (env.LIVE_AI_ENABLED?.trim().toLowerCase() === 'false') {
+    return {
+      statusCode: 200,
+      payload: buildPublicSafeguardFallback(
+        events,
+        bodyObj.evaluatedAt,
+        'Live external AI is intentionally disabled via LIVE_AI_ENABLED=false.',
+      ),
+    };
+  }
+
+  const hasSharedLimiter = Boolean(
+    env.UPSTASH_REDIS_REST_URL?.trim() && env.UPSTASH_REDIS_REST_TOKEN?.trim(),
+  );
+
+  if (
+    env.VERCEL === '1' &&
+    env.LLM_API_KEY?.trim() &&
+    !hasSharedLimiter &&
+    env.ALLOW_UNSHARED_PUBLIC_LIVE_AI !== 'true'
+  ) {
+    return {
+      statusCode: 200,
+      payload: buildPublicSafeguardFallback(
+        events,
+        bodyObj.evaluatedAt,
+        'Public deployment running in quota-protected local mode (configure Upstash Redis for bounded global live AI limits).',
+      ),
+    };
+  }
+
+  if (hasSharedLimiter && env.LLM_API_KEY?.trim()) {
+    const sharedCheck = await checkSharedUpstashRateLimit(env, clientKey);
+    if (!sharedCheck.allowed) {
+      return {
+        statusCode: 429,
+        payload: {
+          error: sharedCheck.reason ?? 'Shared demonstration rate limit exceeded.',
+        },
+      };
+    }
   }
 
   const result = await extractWithOpenAiCompatibleAdapter(events, bodyObj.evaluatedAt, {

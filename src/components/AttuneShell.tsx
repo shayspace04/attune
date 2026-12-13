@@ -73,6 +73,8 @@ export function AttuneShell() {
     highlightedActivityId,
     setHighlightedActivityId,
     preferenceNotice,
+    externalSendAcknowledged,
+    setExternalSendAcknowledged,
     simulation,
     clockIso,
     activeScenarioId,
@@ -326,6 +328,8 @@ export function AttuneShell() {
                     setHighlightedActivityId(activityKey);
                     setMySpaceTab('activities');
                   }}
+                  externalSendAcknowledged={externalSendAcknowledged}
+                  onChangeExternalSendAck={setExternalSendAcknowledged}
                 />
               ) : null}
 
