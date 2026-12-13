@@ -29,6 +29,7 @@ function localApiMiddlewarePlugin(): Plugin {
                 LLM_BASE_URL: env.LLM_BASE_URL || process.env.LLM_BASE_URL,
                 LLM_MODEL: env.LLM_MODEL || process.env.LLM_MODEL,
               },
+              req.socket?.remoteAddress ?? 'vite-dev-client',
             );
             res.statusCode = statusCode;
             res.setHeader('Content-Type', 'application/json');
@@ -50,5 +51,6 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.{ts,tsx}'],
+    exclude: ['tests/e2e/**'],
   },
 })

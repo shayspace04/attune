@@ -26,7 +26,7 @@ const FEELING_OPTIONS = ['Calm', 'Tired', 'Unsettled', 'Focused', 'Prefer not to
  * PRIVACY BOUNDARY:
  * `draftText` is strictly transient React component state.
  * - Never written to SimulationState or localStorage.
- * - Never inspected by semanticExtractor or sent to any network endpoint while unsent.
+ * - Never inspected by semanticExtractor or sent over fetch while unsent.
  * - Clearing a draft simply resets local input state and emits zero events or network calls.
  */
 export function UnspokenMomentPanel({
@@ -56,26 +56,22 @@ export function UnspokenMomentPanel({
   };
 
   return (
-    <section className="rounded-lg border border-slate-800 bg-slate-900/70 p-4 space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-slate-100">
-          The Unspoken Moment &amp; Message Input
-        </h2>
-        <span className="rounded bg-emerald-950 px-2 py-0.5 text-[11px] font-medium text-emerald-300 border border-emerald-800/70">
+    <section className="rounded-xl border border-[#DFD9CC] bg-[#FAF7F0] p-4 space-y-3 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-[#183024]">
+          The Unspoken Moment
+        </h3>
+        <span className="rounded-full border border-[#C6D6C9] bg-[#E6EDE7] px-2.5 py-0.5 text-[11px] font-medium text-[#2E5138]">
           Unsent text never analysed
         </span>
       </div>
 
       <div
         role="note"
-        className="rounded border border-amber-800/70 bg-amber-950/40 px-2.5 py-1.5 text-[11px] text-amber-200"
+        className="rounded-lg border border-[#E2D6B8] bg-[#F8F3E4] px-3 py-2 text-[11px] text-[#5B4922]"
       >
-        Synthetic data only: please enter fictional demonstration messages only—do not enter real personal or clinical health details.
+        Synthetic demo only: enter fictional text only. Submitted messages may be sent to the configured semantic endpoint; unsent drafts never leave this input box.
       </div>
-
-      <p className="text-xs text-slate-400">
-        Draft text stays strictly in transient input state until you explicitly click Submit Message.
-      </p>
 
       <textarea
         aria-label="Conversation message input"
@@ -85,8 +81,8 @@ export function UnspokenMomentPanel({
           if (localClearNotice) setLocalClearNotice(null);
         }}
         rows={3}
-        placeholder="Enter synthetic message (e.g. 'Could you remind me to journal tomorrow evening?')..."
-        className="w-full rounded-md border border-slate-700 bg-slate-950 p-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+        placeholder="Share something optionally (analysed only if you click Submit Message)..."
+        className="w-full rounded-lg border border-[#D4CEC0] bg-white p-3 text-sm text-[#183024] placeholder:text-[#7D8C83] focus:border-[#527359] focus:outline-none"
       />
 
       <div className="flex flex-wrap items-center gap-2">
@@ -94,35 +90,35 @@ export function UnspokenMomentPanel({
           type="button"
           onClick={handleSubmit}
           disabled={!draftText.trim() || isSubmitting}
-          className="rounded-md bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-40 disabled:cursor-not-allowed"
+          className="rounded-lg bg-[#2E5138] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-[#1E3B28] disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {isSubmitting ? 'Extracting...' : 'Submit Message'}
+          {isSubmitting ? 'Interpreting...' : 'Submit Message'}
         </button>
         <button
           type="button"
           onClick={handleClearDraft}
           disabled={!draftText}
-          className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed"
+          className="rounded-lg border border-[#D4CEC0] bg-[#F3EFE6] px-3.5 py-1.5 text-xs font-medium text-[#2E4438] transition hover:bg-[#E7E1D4] disabled:cursor-not-allowed disabled:opacity-40"
         >
           Clear Draft
         </button>
       </div>
 
       {localClearNotice && (
-        <p className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-300">
+        <p className="rounded-lg border border-[#D1DDD3] bg-[#EFF4F0] px-3 py-2 text-xs text-[#2E5138]">
           {localClearNotice}
         </p>
       )}
 
-      <div className="border-t border-slate-800 pt-3 space-y-2">
-        <p className="text-xs font-medium text-slate-300">
-          Low-pressure alternatives to typing:
+      <div className="border-t border-[#E6E0D4] pt-3 space-y-2">
+        <p className="text-xs font-medium text-[#465D50]">
+          Low-pressure alternatives (always available without typing):
         </p>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setShowFeelingPicker((v) => !v)}
-            className="rounded-full border border-slate-700 bg-slate-800/80 px-3 py-1 text-xs text-slate-200 hover:bg-slate-700"
+            className="rounded-full border border-[#CFD8D1] bg-[#F3EFE6] px-3 py-1 text-xs font-medium text-[#183024] transition hover:bg-[#E6EDE7]"
           >
             Choose how I&apos;m feeling
           </button>
@@ -131,21 +127,21 @@ export function UnspokenMomentPanel({
             onClick={() =>
               onLogActivity('quiet_activity_used', 'quiet breathing', undefined, 'gentle_exercise')
             }
-            className="rounded-full border border-slate-700 bg-slate-800/80 px-3 py-1 text-xs text-slate-200 hover:bg-slate-700"
+            className="rounded-full border border-[#CFD8D1] bg-[#F3EFE6] px-3 py-1 text-xs font-medium text-[#183024] transition hover:bg-[#E6EDE7]"
           >
             Try a quiet activity
           </button>
           <button
             type="button"
             onClick={() => onLogActivity('took_a_moment', 'take a moment')}
-            className="rounded-full border border-slate-700 bg-slate-800/80 px-3 py-1 text-xs text-slate-200 hover:bg-slate-700"
+            className="rounded-full border border-[#CFD8D1] bg-[#F3EFE6] px-3 py-1 text-xs font-medium text-[#183024] transition hover:bg-[#E6EDE7]"
           >
             Take a moment
           </button>
           <button
             type="button"
             onClick={() => onLogActivity('continued_later', 'continue later')}
-            className="rounded-full border border-slate-700 bg-slate-800/80 px-3 py-1 text-xs text-slate-200 hover:bg-slate-700"
+            className="rounded-full border border-[#CFD8D1] bg-[#F3EFE6] px-3 py-1 text-xs font-medium text-[#183024] transition hover:bg-[#E6EDE7]"
           >
             Continue later
           </button>
@@ -164,7 +160,7 @@ export function UnspokenMomentPanel({
                   });
                   setShowFeelingPicker(false);
                 }}
-                className="rounded border border-sky-800/70 bg-sky-950/60 px-2.5 py-1 text-xs text-sky-200 hover:bg-sky-900/70"
+                className="rounded-full border border-[#B9CDBE] bg-[#E6EDE7] px-2.5 py-1 text-xs font-medium text-[#183024] hover:bg-[#D1DDD3]"
               >
                 {tag}
               </button>
@@ -172,6 +168,10 @@ export function UnspokenMomentPanel({
           </div>
         )}
       </div>
+
+      <p className="text-[11px] leading-relaxed text-[#566B5E]">
+        Privacy note: Typing speed, keystrokes, clipboard content, and cleared drafts are never recorded, persisted, or analysed. Silence and pauses are respected without prompts.
+      </p>
     </section>
   );
 }

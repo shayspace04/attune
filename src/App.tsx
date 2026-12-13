@@ -1,7 +1,7 @@
-import { PlaygroundPage } from './pages/PlaygroundPage.tsx';
+import { AttuneShell } from './components/AttuneShell.tsx';
 
 export function App() {
-  return <PlaygroundPage />;
+  return <AttuneShell />;
 }
 
 export default App;

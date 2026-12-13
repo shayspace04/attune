@@ -2,26 +2,19 @@
 
 **Support that listens before it acts.**
 
-ATTUNE is an independent Phase 2 product prototype for **Problem 2 — Personalised Nudges** (Wysa Product & Insights Intern recruitment assignment), exploring context-aware support intelligence, semantic context reconciliation, IANA timezone scheduling, and strict privacy boundaries between conversations.
+ATTUNE is an independent product prototype for **Problem 2 — Personalised Nudges** (Wysa Product & Insights Intern recruitment assignment), exploring context-aware support intelligence, semantic context reconciliation, IANA timezone scheduling, and strict privacy boundaries between conversations.
 
 > **Disclaimer:** ATTUNE is an independent prototype using synthetic demonstration data exclusively. It does not imply affiliation with Wysa, access to proprietary Wysa systems, or that the explored capabilities are absent from Wysa's existing product. All scoring weights, uncertainty heuristics, and frequency caps are prototype assumptions, not clinically validated parameters.
 
 ---
 
-## Core Architecture
+## Five Workspaces
 
-```text
-Permitted Submitted Events
-  → Semantic Extraction (Server LLM Adapter or Local Baseline)
-  → Schema & Evidence Grounding Validator
-  → Context Observer & Chronological Reconciliation
-  → Support Opportunity Detector
-  → Deterministic Consent & Safety Governor
-  → Relevance & Attention Budget Evaluation (Timezone-aware)
-  → Opportunity Scheduling & Pre-delivery Revalidation
-  → Validated Support Decision (SEND / SCHEDULE / DEFER / SUPPRESS / CANCEL / EXPIRE / ABSTAIN)
-  → Adaptive Feedback & Preference Updates
-```
+1. **Journey Studio** *(Primary reviewer entry point)*: 8 seeded synthetic scenarios (7–21 days of raw events replayed dynamically), chronological playback (`Play` / `Pause` / `Next Event` / `Reset`), arbitrary user creation, simulated user clock & DST/timezone controls.
+2. **Experience**: Simulated mobile-style application view, conversation history, *The Unspoken Moment* transient composer + 4 low-pressure alternatives, consent/preference toggles, and simulated notification inbox with persistent feedback controls.
+3. **Support Intelligence**: Full Support Opportunity lifecycle inspection (`DETECTED → VALIDATED → SCHEDULED / DEFERRED / DELIVERED / SUPPRESSED / CANCELLED / EXPIRED`), evidence provenance, relevance breakdowns, and decision histories.
+4. **Decisions**: Explainable governance checks, semantic extraction mode transparency (`llm_live`, `local_baseline`, `local_fallback`, `abstained`), context reconciliation, attention budget, and rejected alternatives.
+5. **Insights**: Live computed product analytics from recorded synthetic events, 3-strategy runtime comparison (`Generic Scheduled` vs. `Behaviour-Based` vs. `ATTUNE`), and prototype assumptions/trade-offs.
 
 ## Scripts
 
@@ -30,13 +23,10 @@ npm install
 npm run lint        # Run oxlint across src/, api/, and tests/
 npm run typecheck   # Strict TypeScript check across app, server/api, and tests
 npm test            # Run Vitest unit, semantic, timezone, property & DOM privacy tests
+npm run test:e2e    # Run Playwright real-browser Chromium end-to-end tests
 npm run build       # TypeScript check + Vite production bundle
-npm run dev         # Start local Phase 2 playground + /api/extract-context dev middleware
+npm run dev         # Start local Phase 3 app + /api/extract-context dev middleware
 ```
-
-## Optional Server-Side LLM Configuration
-
-See `.env.example` for optional `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL` server-side variables. When unset, ATTUNE runs transparently in limited local baseline mode with zero credentials.
 
 ## Documentation
 
