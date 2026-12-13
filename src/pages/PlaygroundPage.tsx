@@ -11,10 +11,21 @@ const OPTIONAL_CATEGORIES: OpportunityCategory[] = [
   'reflection_prompt',
 ];
 
+const TIMEZONE_OPTIONS = [
+  'UTC',
+  'America/New_York',
+  'Europe/London',
+  'Asia/Kolkata',
+  'Australia/Sydney',
+] as const;
+
 export function PlaygroundPage() {
   const {
     state,
     simulatedClock,
+    useServerLlm,
+    setUseServerLlm,
+    isEvaluating,
     loadPreset,
     createNewUser,
     evaluateNow,
@@ -25,6 +36,7 @@ export function PlaygroundPage() {
     sendFeedback,
     patchConsent,
     patchPreferences,
+    setUserTimezone,
   } = useSimulationStore();
 
   const [newName, setNewName] = useState('');
@@ -48,7 +60,7 @@ export function PlaygroundPage() {
             <div className="flex items-center gap-2.5">
               <h1 className="text-lg font-bold tracking-tight text-white">ATTUNE</h1>
               <span className="rounded border border-sky-800 bg-sky-950 px-2 py-0.5 text-[11px] font-medium text-sky-300">
-                Phase 1 Development Playground
+                Phase 2 Semantic &amp; Context Playground
               </span>
             </div>
             <p className="text-xs text-slate-400">
@@ -57,8 +69,16 @@ export function PlaygroundPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
+            <label className="flex items-center gap-1.5 rounded border border-slate-700 bg-slate-950 px-2.5 py-1 text-slate-200">
+              <input
+                type="checkbox"
+                checked={useServerLlm}
+                onChange={(e) => setUseServerLlm(e.target.checked)}
+              />
+              Use Server LLM Adapter (/api/extract-context)
+            </label>
             <span className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1 font-mono text-slate-200">
-              Clock: {simulatedClock}
+              UTC Clock: {simulatedClock}
             </span>
             <button
               type="button"
@@ -100,11 +120,10 @@ export function PlaygroundPage() {
       </header>
 
       <main className="mx-auto max-w-7xl px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left column: User / Consent / Inputs */}
         <div className="lg:col-span-5 space-y-4">
           <section className="rounded-lg border border-slate-800 bg-slate-900/70 p-4 space-y-3">
             <h2 className="text-sm font-semibold text-slate-100">
-              Synthetic Presets &amp; Custom User
+              Synthetic Presets, Timezone &amp; Custom User
             </h2>
             <div className="flex flex-wrap gap-1.5">
               {SYNTHETIC_FIXTURES.map((fixture, idx) => (
@@ -123,9 +142,27 @@ export function PlaygroundPage() {
               ))}
             </div>
 
+            <div className="flex items-center gap-2 text-xs">
+              <label htmlFor="tz-select" className="text-slate-300">
+                User IANA Timezone:
+              </label>
+              <select
+                id="tz-select"
+                value={state.user.timezone}
+                onChange={(e) => setUserTimezone(e.target.value)}
+                className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100"
+              >
+                {TIMEZONE_OPTIONS.map((tz) => (
+                  <option key={tz} value={tz}>
+                    {tz}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div className="border-t border-slate-800 pt-3 space-y-2">
               <div className="text-xs font-medium text-slate-300">
-                Create arbitrary new user (verifies zero persona hardcoding):
+                Create arbitrary new user (zero persona hardcoding):
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <input
@@ -153,7 +190,7 @@ export function PlaygroundPage() {
               <button
                 type="button"
                 onClick={() => {
-                  createNewUser(newName, newGoal, newActivity);
+                  createNewUser(newName, newGoal, newActivity, state.user.timezone);
                   setNewName('');
                   setNewGoal('');
                   setNewActivity('');
@@ -216,7 +253,7 @@ export function PlaygroundPage() {
                   }
                 />
                 Quiet hours ({state.preferences.quietHours.startHour}:00–
-                {state.preferences.quietHours.endHour}:00)
+                {state.preferences.quietHours.endHour}:00 local)
               </label>
               <label className="flex items-center gap-2 text-slate-200">
                 <input
@@ -284,10 +321,10 @@ export function PlaygroundPage() {
           <UnspokenMomentPanel
             onSubmitConversation={submitMessage}
             onLogActivity={logActivity}
+            isSubmitting={isEvaluating}
           />
         </div>
 
-        {/* Right column: Inspection Panels */}
         <div className="lg:col-span-7">
           <InspectionPanels state={state} onFeedback={sendFeedback} />
         </div>

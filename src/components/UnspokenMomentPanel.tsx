@@ -15,6 +15,7 @@ interface UnspokenMomentPanelProps {
     associatedGoal?: string,
     relatedCategory?: OpportunityCategory,
   ) => void;
+  isSubmitting?: boolean;
 }
 
 const FEELING_OPTIONS = ['Calm', 'Tired', 'Unsettled', 'Focused', 'Prefer not to say'] as const;
@@ -24,13 +25,14 @@ const FEELING_OPTIONS = ['Calm', 'Tired', 'Unsettled', 'Focused', 'Prefer not to
  *
  * PRIVACY BOUNDARY:
  * `draftText` is strictly transient React component state.
- * - It is NEVER written to SimulationState or localStorage.
- * - It is NEVER inspected by semanticExtractor or contextObserver while unsent.
- * - Clearing a draft simply resets local input state and emits zero events or inferences.
+ * - Never written to SimulationState or localStorage.
+ * - Never inspected by semanticExtractor or sent to any network endpoint while unsent.
+ * - Clearing a draft simply resets local input state and emits zero events or network calls.
  */
 export function UnspokenMomentPanel({
   onSubmitConversation,
   onLogActivity,
+  isSubmitting = false,
 }: UnspokenMomentPanelProps) {
   const [draftText, setDraftText] = useState('');
   const [localClearNotice, setLocalClearNotice] = useState<string | null>(null);
@@ -64,18 +66,26 @@ export function UnspokenMomentPanel({
         </span>
       </div>
 
+      <div
+        role="note"
+        className="rounded border border-amber-800/70 bg-amber-950/40 px-2.5 py-1.5 text-[11px] text-amber-200"
+      >
+        Synthetic data only: please enter fictional demonstration messages only—do not enter real personal or clinical health details.
+      </div>
+
       <p className="text-xs text-slate-400">
-        Draft text stays strictly in transient input state until you explicitly choose to submit.
+        Draft text stays strictly in transient input state until you explicitly click Submit Message.
       </p>
 
       <textarea
+        aria-label="Conversation message input"
         value={draftText}
         onChange={(e) => {
           setDraftText(e.target.value);
           if (localClearNotice) setLocalClearNotice(null);
         }}
         rows={3}
-        placeholder="Type something optional (only analysed if you click Submit Message)..."
+        placeholder="Enter synthetic message (e.g. 'Could you remind me to journal tomorrow evening?')..."
         className="w-full rounded-md border border-slate-700 bg-slate-950 p-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
       />
 
@@ -83,10 +93,10 @@ export function UnspokenMomentPanel({
         <button
           type="button"
           onClick={handleSubmit}
-          disabled={!draftText.trim()}
+          disabled={!draftText.trim() || isSubmitting}
           className="rounded-md bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-40 disabled:cursor-not-allowed"
         >
-          Submit Message
+          {isSubmitting ? 'Extracting...' : 'Submit Message'}
         </button>
         <button
           type="button"

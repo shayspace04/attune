@@ -1,6 +1,7 @@
 import type {
   AttentionBudget,
   DecisionResult,
+  ReconciledContext,
   SimulationState,
   SupportOpportunity,
 } from '../types/models.ts';
@@ -13,20 +14,36 @@ import { composeNotification } from './nudgeComposer.ts';
 
 /**
  * Schedules a validated SupportOpportunity respecting earliestEligibleAt,
- * active cooldowns, quiet hours, preferred notification windows, and expiry.
+ * active cooldowns, quiet hours, preferred notification windows, IANA timezone,
+ * reconciled schedule conflicts, and expiry.
  */
 export function scheduleOpportunity(
   opportunity: SupportOpportunity,
   state: SimulationState,
   budget: AttentionBudget,
   evaluatedAt: string,
+  reconciledContext?: ReconciledContext,
 ): DecisionResult {
+  const timeZone = state.user.timezone || 'UTC';
   const evalMs = parseIsoMs(evaluatedAt);
   let earliestMs = Math.max(evalMs, parseIsoMs(opportunity.earliestEligibleAt));
+
+  if (reconciledContext?.deferUntilIso) {
+    earliestMs = Math.max(earliestMs, parseIsoMs(reconciledContext.deferUntilIso));
+  }
 
   if (opportunity.isOptionalNudge && budget.cooldownRemainingHours > 0) {
     const cooldownEndIso = addHoursIso(evaluatedAt, budget.cooldownRemainingHours);
     earliestMs = Math.max(earliestMs, parseIsoMs(cooldownEndIso));
+  }
+
+  let effectiveWindows = state.preferences.preferredWindows;
+  if (reconciledContext?.avoidEveningWindows) {
+    const nonEvening = effectiveWindows.filter((w) => w.startHour < 17);
+    effectiveWindows =
+      nonEvening.length > 0
+        ? nonEvening
+        : [{ startHour: 9, endHour: 16, label: 'Daytime (reconciled)' }];
   }
 
   const earliestIso = new Date(earliestMs).toISOString();
@@ -34,7 +51,8 @@ export function scheduleOpportunity(
     earliestIso,
     opportunity.expiresAt,
     state.preferences.quietHours,
-    state.preferences.preferredWindows,
+    effectiveWindows,
+    timeZone,
   );
 
   if (!slotIso || parseIsoMs(slotIso) >= parseIsoMs(opportunity.expiresAt)) {
@@ -50,7 +68,7 @@ export function scheduleOpportunity(
         {
           code: 'OPPORTUNITY_EXPIRED',
           message: 'No eligible delivery window remained before opportunity expiry.',
-          observedFact: `earliest=${earliestIso}, expiresAt=${opportunity.expiresAt}`,
+          observedFact: `earliest=${earliestIso}, expiresAt=${opportunity.expiresAt}, tz=${timeZone}`,
           policyRule: 'Expire stale opportunities rather than forcing poorly timed interruptions.',
         },
       ],
@@ -77,9 +95,9 @@ export function scheduleOpportunity(
       {
         code: 'SCHEDULED_FOR_ELIGIBLE_WINDOW',
         message: matchedPreferredWindow
-          ? `Scheduled for preferred eligible slot at ${slotIso}.`
-          : `Scheduled for earliest non-quiet slot at ${slotIso}.`,
-        observedFact: `scheduledFor=${slotIso}, matchedPreferredWindow=${matchedPreferredWindow}`,
+          ? `Scheduled for preferred eligible slot at ${slotIso} (${timeZone}).`
+          : `Scheduled for earliest non-quiet slot at ${slotIso} (${timeZone}).`,
+        observedFact: `scheduledFor=${slotIso}, timeZone=${timeZone}, matchedPreferredWindow=${matchedPreferredWindow}`,
         policyRule: 'Schedule subject to pre-delivery revalidation.',
       },
     ],

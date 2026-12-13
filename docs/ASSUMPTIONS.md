@@ -1,6 +1,6 @@
 # ATTUNE — Prototype Assumptions & Limitations
 
-All parameters and baseline behaviours listed below are **prototype assumptions** for Phase 1 exploration and have **not** been clinically validated.
+All parameters, heuristic uncertainty values, and baseline behaviours listed below are **prototype assumptions** for exploratory simulation and are **not clinically validated**.
 
 ## 1. Scoring & Budget Prototype Defaults
 
@@ -17,18 +17,17 @@ All parameters and baseline behaviours listed below are **prototype assumptions*
 | `maxOptionalPerDay` | `1` | Prototype default |
 | `maxOptionalRolling7Days` | `3` | Prototype default |
 | `cooldownHours` | `24h` (`48h` after dismissal fatigue) | Prototype default |
-| Opportunity default expiry | `18h–48h` by category | Prototype default |
+| Semantic `uncertaintyLevel` | `0.05–0.90` | Heuristic indicator only |
 
-## 2. Semantic Extraction Baseline Limitations
+## 2. Semantic Extraction Limitations
 
-- `LocalBaselineSemanticExtractor` uses deterministic regular-expression phrase matching.
-- It **does not** provide general semantic understanding, sarcasm/negation resolution beyond explicit rules, or multilingual support.
-- Ambiguous, nuanced, or unsupported statements intentionally return `insufficient_evidence` rather than guessing.
+- **Local Baseline (`LocalBaselineSemanticExtractor`):** Deterministic lexical & compositional pattern baseline. Cannot interpret arbitrary novel phrasing outside covered syntactic structures and returns `insufficient_evidence` when uncertain.
+- **Server LLM Adapter (`extractWithOpenAiCompatibleAdapter`):** Requires server-side `LLM_API_KEY` (plus optional `LLM_BASE_URL` and `LLM_MODEL`). Falls back transparently to the local baseline if credentials are absent or provider/validation errors occur. Never claims live LLM verification from mocked tests.
 
-## 3. Timezone Simplification
+## 3. Timezone & DST Handling
 
-- Phase 1 evaluates clock minutes from ISO timestamps deterministically so tests remain timezone-independent across developer machines; production deployments would evaluate in the user's verified IANA timezone.
+- Phase 2 evaluates all windows, quiet hours, and daily budgets in each user's configured IANA timezone via `Intl.DateTimeFormat`, handling midnight crossings, timezone shifts, and DST transitions. Local wall-clock ambiguity during the repeated 1-hour fall-back window resolves conservatively forward past quiet hours.
 
 ## 4. Relationship to Wysa
 
-- ATTUNE is an independent prototype exploring orchestration trade-offs using synthetic data only. It does not claim these capabilities are absent from Wysa's existing product.
+- ATTUNE is an independent prototype using synthetic data exclusively. It does not imply affiliation with Wysa or claim these capabilities are absent from Wysa's existing product.

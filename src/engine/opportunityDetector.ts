@@ -1,11 +1,17 @@
 import type {
   ContextSignal,
   OpportunityCategory,
+  ReconciledContext,
   RelevanceInputs,
   SimulationState,
   SupportOpportunity,
 } from '../types/models.ts';
-import { addHoursIso, hoursBetween, parseIsoMs } from '../utils/time.ts';
+import {
+  addHoursIso,
+  hoursBetween,
+  parseIsoMs,
+  resolveTimingHintToEarliestIso,
+} from '../utils/time.ts';
 
 const DEFAULT_EXPIRY_HOURS: Record<OpportunityCategory, number> = {
   requested_reminder: 36,
@@ -25,6 +31,22 @@ const EMPTY_RELEVANCE_INPUTS: RelevanceInputs = {
   contextUncertainty: 1,
 };
 
+function isTopicBlocked(
+  topic: string | null,
+  reconciled?: ReconciledContext,
+): boolean {
+  if (!reconciled) return false;
+  const blocked = [
+    ...reconciled.blockedActivitiesOrGoals,
+    ...reconciled.discontinuedActivitiesOrGoals,
+    ...reconciled.completedTodayActivities,
+  ];
+  if (blocked.includes('*')) return true;
+  if (!topic) return false;
+  const lower = topic.toLowerCase();
+  return blocked.some((b) => lower.includes(b) || b.includes(lower));
+}
+
 function isDuplicateOpportunity(
   candidate: SupportOpportunity,
   existingOpportunities: readonly SupportOpportunity[],
@@ -36,7 +58,6 @@ function isDuplicateOpportunity(
       return false;
     }
 
-    // Event-triggered opportunities (e.g., requested reminder or feeling tag) are one-shot per supporting event
     if (
       candidate.supportingEventIds.length > 0 &&
       candidate.supportingEventIds.some((id) => existing.supportingEventIds.includes(id))
@@ -55,7 +76,6 @@ function isDuplicateOpportunity(
       return false;
     }
 
-    // Active states always block duplicate generation
     if (
       existing.status === 'DETECTED' ||
       existing.status === 'VALIDATED' ||
@@ -65,7 +85,6 @@ function isDuplicateOpportunity(
       return true;
     }
 
-    // Recently delivered or suppressed opportunities also prevent duplicate re-emission within window
     if (existing.status === 'DELIVERED' || existing.status === 'SUPPRESSED') {
       const ageHours = Math.abs(hoursBetween(existing.createdAt, evaluatedAt));
       return ageHours < dedupWindowHours;
@@ -89,42 +108,81 @@ function buildOpportunityId(
   return `opp_${userId}_${category}_${hash.toString(36)}`;
 }
 
+function isSignalActionable(sig: ContextSignal): boolean {
+  if (sig.requiresUserConfirmation) return false;
+  if (sig.negationStatus && sig.negationStatus !== 'affirmative') return false;
+  if (sig.temporalContext === 'past' || sig.temporalContext === 'hypothetical') return false;
+  return true;
+}
+
 /**
  * Support Opportunity Detector:
- * Converts permitted ContextSignals into structured SupportOpportunity candidates.
+ * Converts reconciled, actionable ContextSignals into SupportOpportunity candidates.
  *
- * Rules:
- * - Never generates opportunities from inactivity alone.
- * - Never generates opportunities based on persona name or hardcoded scenarios.
- * - Deduplicates against active or recently processed opportunities.
+ * Never generates opportunities from:
+ * - Inactivity alone
+ * - Ambiguous, hypothetical, negated, past, or confirmation-required signals
+ * - Superseded preferences or blocked/completed activities
  */
 export function detectSupportOpportunities(
   state: SimulationState,
   signals: readonly ContextSignal[],
   evaluatedAt: string,
+  reconciledContext?: ReconciledContext,
 ): SupportOpportunity[] {
   const userId = state.user.id;
+  const timeZone = state.user.timezone || 'UTC';
+  const signalPool = reconciledContext ? reconciledContext.activeSignals : signals;
   const detected: SupportOpportunity[] = [];
   const existingPool = [...state.opportunities];
 
   const registerCandidate = (candidate: SupportOpportunity): void => {
+    if (
+      isTopicBlocked(candidate.activityHint, reconciledContext) ||
+      isTopicBlocked(candidate.associatedGoal, reconciledContext)
+    ) {
+      return;
+    }
     if (isDuplicateOpportunity(candidate, [...existingPool, ...detected], evaluatedAt)) {
       return;
     }
     detected.push(candidate);
   };
 
-  // 1. Explicitly requested reminders from submitted conversation events / signals
-  const requestedSignals = signals.filter((s) => s.signalType === 'requested_reminder');
+  // 1. Explicitly requested reminders (affirmative & non-contradictory)
+  const requestedSignals = signalPool.filter(
+    (s) => s.signalType === 'requested_reminder' && isSignalActionable(s),
+  );
   for (const sig of requestedSignals) {
     const sourceEvent = state.conversationEvents.find((e) =>
       sig.supportingEventIds.includes(e.id),
     );
     const delayHours = sourceEvent?.requestedReminderDelayHours ?? 0;
-    const earliest = delayHours > 0 ? addHoursIso(sig.timestamp, delayHours) : evaluatedAt;
+
+    // Parse timing bracket if present in extractedValue, e.g. "journaling [tomorrow evening]"
+    const bracketMatch = /\[([^\]]+)\]$/.exec(sig.extractedValue);
+    const timingHint = bracketMatch?.[1] ?? null;
+    const cleanTopic = sig.extractedValue.replace(/\s*\[[^\]]+\]$/, '').trim();
+    const activityHint =
+      cleanTopic && cleanTopic !== 'explicit_reminder_request' && !cleanTopic.startsWith('explicit_structured_reminder:')
+        ? cleanTopic
+        : state.preferences.preferredActivities[0] ?? null;
+
+    let earliest =
+      delayHours > 0
+        ? addHoursIso(sig.timestamp, delayHours)
+        : timingHint
+          ? resolveTimingHintToEarliestIso(timingHint, sig.timestamp, timeZone)
+          : evaluatedAt;
+
+    if (reconciledContext?.deferUntilIso && parseIsoMs(reconciledContext.deferUntilIso) > parseIsoMs(earliest)) {
+      earliest = reconciledContext.deferUntilIso;
+    }
+
     const category: OpportunityCategory =
       sig.suggestedCategory === 'essential_care' ? 'essential_care' : 'requested_reminder';
-    const goal = state.preferences.selectedGoals[0] ?? 'your focus';
+    const goal =
+      activityHint ?? state.preferences.selectedGoals[0] ?? 'your focus';
 
     registerCandidate({
       id: buildOpportunityId(userId, category, [sig.id], sig.timestamp),
@@ -134,7 +192,7 @@ export function detectSupportOpportunities(
       supportingEventIds: sig.supportingEventIds,
       supportingSignalIds: [sig.id],
       associatedGoal: goal,
-      activityHint: state.preferences.preferredActivities[0] ?? null,
+      activityHint,
       createdAt: evaluatedAt,
       earliestEligibleAt: earliest,
       expiresAt: addHoursIso(earliest, DEFAULT_EXPIRY_HOURS[category]),
@@ -146,8 +204,10 @@ export function detectSupportOpportunities(
     });
   }
 
-  // 2. User-selected goals (explicit goal signals) -> goal_checkin
-  const goalSignals = signals.filter((s) => s.signalType === 'user_goal');
+  // 2. User-selected or affirmative goals -> goal_checkin
+  const goalSignals = signalPool.filter(
+    (s) => s.signalType === 'user_goal' && isSignalActionable(s),
+  );
   if (goalSignals.length > 0) {
     const primaryGoal = goalSignals[0];
     registerCandidate({
@@ -160,7 +220,10 @@ export function detectSupportOpportunities(
       associatedGoal: primaryGoal.extractedValue,
       activityHint: state.preferences.preferredActivities[0] ?? null,
       createdAt: evaluatedAt,
-      earliestEligibleAt: evaluatedAt,
+      earliestEligibleAt:
+        reconciledContext?.deferUntilIso && parseIsoMs(reconciledContext.deferUntilIso) > parseIsoMs(evaluatedAt)
+          ? reconciledContext.deferUntilIso
+          : evaluatedAt,
       expiresAt: addHoursIso(evaluatedAt, DEFAULT_EXPIRY_HOURS.goal_checkin),
       relevanceInputs: { ...EMPTY_RELEVANCE_INPUTS },
       relevanceScore: 0,
@@ -170,16 +233,17 @@ export function detectSupportOpportunities(
     });
   }
 
-  // 3. Preferred activity or recent unfinished exercise -> gentle_exercise
-  const activitySignals = signals.filter(
-    (s) => s.signalType === 'preferred_activity' || s.signalType === 'unfinished_exercise',
+  // 3. Explicit preferred_activity or recent unfinished_exercise -> gentle_exercise
+  // Note: passive `activity_interest` ("I like X") intentionally does NOT generate an automatic nudge!
+  const activitySignals = signalPool.filter(
+    (s) =>
+      (s.signalType === 'preferred_activity' && isSignalActionable(s)) ||
+      s.signalType === 'unfinished_exercise',
   );
   if (activitySignals.length > 0) {
-    // Prefer explicit preferred_activity signals over implicit unfinished_exercise
     const explicitAct = activitySignals.find((s) => s.isExplicit);
     const chosenSignal = explicitAct ?? activitySignals[0];
     const ageHours = hoursBetween(chosenSignal.timestamp, evaluatedAt);
-    // Only consider unfinished exercise if reasonably recent (within 48h)
     if (chosenSignal.isExplicit || (ageHours >= 0 && ageHours <= 48)) {
       registerCandidate({
         id: buildOpportunityId(userId, 'gentle_exercise', [chosenSignal.id], evaluatedAt),
@@ -191,7 +255,10 @@ export function detectSupportOpportunities(
         associatedGoal: state.preferences.selectedGoals[0] ?? null,
         activityHint: chosenSignal.extractedValue,
         createdAt: evaluatedAt,
-        earliestEligibleAt: evaluatedAt,
+        earliestEligibleAt:
+          reconciledContext?.deferUntilIso && parseIsoMs(reconciledContext.deferUntilIso) > parseIsoMs(evaluatedAt)
+            ? reconciledContext.deferUntilIso
+            : evaluatedAt,
         expiresAt: addHoursIso(evaluatedAt, DEFAULT_EXPIRY_HOURS.gentle_exercise),
         relevanceInputs: { ...EMPTY_RELEVANCE_INPUTS },
         relevanceScore: 0,
@@ -203,7 +270,7 @@ export function detectSupportOpportunities(
   }
 
   // 4. Explicit reflection / feeling tag submission -> reflection_prompt
-  const feelingSignals = signals.filter(
+  const feelingSignals = signalPool.filter(
     (s) =>
       s.signalType === 'direct_feedback' &&
       s.extractedValue.startsWith('feeling_tag:') &&
@@ -224,7 +291,7 @@ export function detectSupportOpportunities(
       supportingEventIds: latestFeeling.supportingEventIds,
       supportingSignalIds: [latestFeeling.id],
       associatedGoal: state.preferences.selectedGoals[0] ?? null,
-      activityHint: null,
+      activityHint: 'reflection',
       createdAt: evaluatedAt,
       earliestEligibleAt: addHoursIso(latestFeeling.timestamp, 2),
       expiresAt: addHoursIso(latestFeeling.timestamp, DEFAULT_EXPIRY_HOURS.reflection_prompt),

@@ -7,6 +7,7 @@
  * 2. Explicit signals are strictly distinguished from implicit behavioural signals.
  * 3. Implicit behavioural signals (such as inactivity duration) never encode emotional distress.
  * 4. All weights, limits, and thresholds represent prototype defaults, not clinical parameters.
+ * 5. Semantic uncertainty values are heuristic indicators, not calibrated clinical confidence.
  */
 
 export type OpportunityCategory =
@@ -42,12 +43,17 @@ export type SignalType =
   | 'requested_reminder'
   | 'user_goal'
   | 'preferred_activity'
+  | 'activity_interest'
   | 'preferred_window'
+  | 'schedule_conflict'
   | 'quiet_hours'
   | 'request_for_space'
+  | 'stop_reminders'
+  | 'activity_discontinued'
   | 'category_preference'
   | 'direct_feedback'
   | 'safety_sensitive_context'
+  | 'ambiguous_or_hypothetical'
   | 'engagement_frequency'
   | 'inactivity_duration'
   | 'completed_exercise'
@@ -55,6 +61,65 @@ export type SignalType =
   | 'notification_interaction'
   | 'recent_notification_frequency'
   | 'previous_activity_duration';
+
+export type TemporalContext =
+  | 'past'
+  | 'present'
+  | 'future'
+  | 'hypothetical'
+  | 'unspecified';
+
+export type NegationOrContradictionStatus =
+  | 'affirmative'
+  | 'negated'
+  | 'stopped'
+  | 'opt_out_reminders'
+  | 'contradictory';
+
+export type ExtractionMethod = 'llm_adapter' | 'local_baseline' | 'structured_ui';
+
+export interface SemanticProvenance {
+  provider: string;
+  model?: string;
+  extractedAt: string;
+  groundedInEventId: string;
+}
+
+/**
+ * Phase 2 schema-validated structured semantic extraction output.
+ * Every field is validated and grounded against the exact submitted ConversationEvent.
+ */
+export interface SemanticSignalExtraction {
+  signalId: string;
+  sourceConversationEventId: string;
+  signalType: SignalType;
+  supportingTextEvidence: string;
+  userIntent: string;
+  associatedActivityOrGoal: string | null;
+  explicitOrInferred: 'explicit' | 'inferred';
+  temporalContext: TemporalContext;
+  relevantTimingPreference: string | null;
+  negationOrContradictionStatus: NegationOrContradictionStatus;
+  /** Heuristic indicator in [0, 1]; NOT calibrated clinical confidence */
+  uncertaintyLevel: number;
+  updatesExistingPreference: boolean;
+  requiresUserConfirmation: boolean;
+  extractionMethod: ExtractionMethod;
+  provenance: SemanticProvenance;
+}
+
+export type SemanticErrorCode =
+  | 'MISSING_CREDENTIALS'
+  | 'INVALID_CREDENTIALS'
+  | 'NETWORK_ERROR'
+  | 'TIMEOUT'
+  | 'RATE_LIMITED'
+  | 'INVALID_JSON'
+  | 'SCHEMA_VALIDATION_FAILED'
+  | 'HALLUCINATED_EVIDENCE'
+  | 'CONTRADICTORY_UNRESOLVED'
+  | 'EMPTY_INPUT'
+  | 'INPUT_TOO_LONG';
 
 export type FeedbackType =
   | 'helpful'
@@ -65,20 +130,20 @@ export type FeedbackType =
   | 'pause_optional';
 
 export type NotificationWindow = {
-  /** Start hour in 24h local time (0-23) */
+  /** Start hour in user's local IANA timezone (0-23) */
   startHour: number;
-  /** End hour in 24h local time (0-23). Supports midnight crossing when startHour > endHour. */
+  /** End hour in user's local IANA timezone (0-23). Supports midnight crossing when startHour > endHour. */
   endHour: number;
   label?: string;
 };
 
 export interface QuietHoursConfig {
   enabled: boolean;
-  /** Hour in 24h local time (0-23) */
+  /** Hour in user's local IANA timezone (0-23) */
   startHour: number;
   /** Minute (0-59) */
   startMinute: number;
-  /** Hour in 24h local time (0-23). Can be <= startHour to cross midnight (e.g. 22:00 -> 07:00). */
+  /** Hour in user's local IANA timezone (0-23). Can be <= startHour to cross midnight (e.g. 22:00 -> 07:00). */
   endHour: number;
   /** Minute (0-59) */
   endMinute: number;
@@ -87,7 +152,7 @@ export interface QuietHoursConfig {
 export interface UserProfile {
   id: string;
   displayName: string;
-  /** IANA timezone string or UTC offset label for display */
+  /** Valid IANA timezone identifier (e.g., "UTC", "America/New_York", "Asia/Kolkata") */
   timezone: string;
   createdAt: string;
   /** Explicit note marking synthetic demo fixtures vs newly created users */
@@ -189,12 +254,47 @@ export interface ContextSignal {
   /** Brief excerpt from explicitly submitted content where appropriate */
   evidenceExcerpt: string | null;
   isExplicit: boolean;
-  /** 0 = deterministic explicit state, 1 = high uncertainty */
+  /** 0 = deterministic explicit state, 1 = high uncertainty (heuristic, non-clinical) */
   uncertainty: number;
   timestamp: string;
   suggestedCategory: OpportunityCategory | null;
   /** Non-diagnostic guard label for implicit signals */
   nonDiagnosticNote?: string;
+  /** Phase 2 reconciliation & confirmation metadata */
+  temporalContext?: TemporalContext;
+  negationStatus?: NegationOrContradictionStatus;
+  requiresUserConfirmation?: boolean;
+  supersededBySignalId?: string;
+  suppressionReason?: string;
+  extractionMethod?: ExtractionMethod;
+}
+
+export interface SupersededSignalRecord {
+  supersededSignalId: string;
+  supersededBySignalId: string;
+  targetActivityOrGoal: string | null;
+  reason: string;
+  reconciledAt: string;
+}
+
+export interface ReconciliationConflict {
+  id: string;
+  signalIds: string[];
+  targetActivityOrGoal: string | null;
+  description: string;
+  requiresConfirmation: boolean;
+}
+
+export interface ReconciledContext {
+  activeSignals: ContextSignal[];
+  supersededSignals: SupersededSignalRecord[];
+  conflicts: ReconciliationConflict[];
+  blockedActivitiesOrGoals: string[];
+  discontinuedActivitiesOrGoals: string[];
+  completedTodayActivities: string[];
+  deferUntilIso: string | null;
+  avoidEveningWindows: boolean;
+  requiresConfirmationSignals: ContextSignal[];
 }
 
 export interface RelevanceInputs {
@@ -242,7 +342,12 @@ export type DecisionReasonCode =
   | 'ELIGIBLE_WITHIN_BUDGET'
   | 'SCHEDULED_FOR_ELIGIBLE_WINDOW'
   | 'REVALIDATED_FOR_DELIVERY'
-  | 'INTENTIONAL_SILENCE';
+  | 'INTENTIONAL_SILENCE'
+  | 'REQUIRES_USER_CONFIRMATION'
+  | 'PREFERENCE_SUPERSEDED'
+  | 'CONTRADICTORY_CONTEXT'
+  | 'EXTRACTION_FAILED_ABSTAINED'
+  | 'SCHEDULE_CONFLICT_DEFERRED';
 
 export interface DecisionReason {
   code: DecisionReasonCode;
@@ -348,14 +453,21 @@ export interface SemanticExtractionItem {
   uncertainty: number;
   timestamp: string;
   suggestedOpportunityCategory: OpportunityCategory | null;
+  /** Optional Phase 2 enriched metadata */
+  structuredSignal?: SemanticSignalExtraction;
 }
 
 export interface SemanticExtractionResult {
   providerName: string;
   isLocalBaseline: boolean;
-  status: 'extracted' | 'insufficient_evidence';
+  mode: 'llm_live' | 'local_baseline' | 'local_fallback' | 'abstained';
+  status: 'extracted' | 'insufficient_evidence' | 'failed_fallback' | 'abstained';
   items: SemanticExtractionItem[];
+  structuredSignals: SemanticSignalExtraction[];
   insufficientEvidenceEventIds: string[];
+  validationErrors: string[];
+  errorCode?: SemanticErrorCode;
+  fallbackReason?: string;
   notes: string[];
 }
 
@@ -363,6 +475,7 @@ export interface CycleEvaluationSummary {
   evaluatedAt: string;
   signalsObserved: ContextSignal[];
   extractionResult: SemanticExtractionResult;
+  reconciledContext?: ReconciledContext;
   attentionBudget: AttentionBudget;
   decisions: DecisionResult[];
 }

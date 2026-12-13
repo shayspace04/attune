@@ -7,6 +7,7 @@ import type {
   DecisionResult,
   FeedbackEvent,
   ScoringWeights,
+  SemanticExtractionResult,
   SimulationState,
   SupportOpportunity,
   UserPreferences,
@@ -15,6 +16,7 @@ import {
   assertPermittedConversationEvent,
   sanitizeSimulationState,
 } from '../utils/privacyGuard.ts';
+import { normalizeTimeZone } from '../utils/time.ts';
 import {
   DEFAULT_ATTENTION_BUDGET_CONFIG,
   evaluateAttentionBudget,
@@ -27,17 +29,18 @@ import { processFeedback } from './feedbackProcessor.ts';
 import { detectSupportOpportunities } from './opportunityDetector.ts';
 import { DEFAULT_SCORING_WEIGHTS, scoreOpportunityRelevance } from './relevanceScorer.ts';
 import { scheduleOpportunity } from './scheduler.ts';
-import { defaultSemanticExtractor, type SemanticExtractor } from './semanticExtractor.ts';
+import {
+  type AsyncSemanticExtractor,
+  defaultSemanticExtractor,
+  type SemanticExtractor,
+} from './semanticExtractor.ts';
 
 export interface EvaluationCycleOptions {
   extractor?: SemanticExtractor;
   weights?: ScoringWeights;
   budgetConfig?: AttentionBudgetConfig;
-  /**
-   * When true (default), scheduled opportunities whose scheduledFor <= evaluatedAt
-   * immediately pass through pre-delivery revalidation in the same cycle.
-   */
   deliverImmediate?: boolean;
+  precomputedExtraction?: SemanticExtractionResult;
 }
 
 function appendDecision(
@@ -54,11 +57,7 @@ function appendDecision(
 }
 
 /**
- * Runs the full end-to-end ATTUNE decision pipeline for a SimulationState at `evaluatedAt`:
- *
- * Permitted events -> Context Observer -> Support Opportunity Detector
- * -> Consent & Safety Governor -> Relevance & Attention Budget Evaluation
- * -> Opportunity Scheduling -> Pre-delivery Revalidation -> Validated Decision.
+ * Synchronous deterministic evaluation cycle (local baseline or precomputed semantic extraction).
  */
 export function runEvaluationCycle(
   rawState: SimulationState,
@@ -72,23 +71,32 @@ export function runEvaluationCycle(
 
   let workingState = sanitizeSimulationState(rawState);
 
-  // 1. Observe permitted signals
-  const { signals, extractionResult } = observeContext(workingState, evaluatedAt, extractor);
+  // 1. Observe permitted signals & run context reconciliation
+  const { signals, extractionResult, reconciledContext } = observeContext(
+    workingState,
+    evaluatedAt,
+    extractor,
+    options.precomputedExtraction,
+  );
 
-  // 2. Detect new candidate opportunities
-  const newlyDetected = detectSupportOpportunities(workingState, signals, evaluatedAt);
+  // 2. Detect new candidate opportunities from reconciled active signals
+  const newlyDetected = detectSupportOpportunities(
+    workingState,
+    signals,
+    evaluatedAt,
+    reconciledContext,
+  );
   let allOpportunities: SupportOpportunity[] = [
     ...workingState.opportunities,
     ...newlyDetected,
   ];
 
-  // 3. Evaluate attention budget
+  // 3. Evaluate attention budget (timezone-aware)
   const budget = evaluateAttentionBudget(workingState, evaluatedAt, budgetConfig);
 
   // 4. Score newly detected and previously deferred opportunities, and run Consent & Safety Governor
   const cycleDecisions: DecisionResult[] = [];
   const eligibleOptional: SupportOpportunity[] = [];
-  const eligibleRequired: SupportOpportunity[] = [];
 
   allOpportunities = allOpportunities.map((opp) => {
     if (opp.status !== 'DETECTED' && opp.status !== 'DEFERRED') {
@@ -108,7 +116,13 @@ export function runEvaluationCycle(
       relevanceScore,
     };
 
-    const gov = evaluateGovernanceConstraints(scoredOpp, workingState, signals, evaluatedAt);
+    const gov = evaluateGovernanceConstraints(
+      scoredOpp,
+      workingState,
+      signals,
+      evaluatedAt,
+      reconciledContext,
+    );
     if (!gov.allowed && gov.recommendedAction && gov.resultingStatus) {
       const govDecision: DecisionResult = {
         opportunityId: scoredOpp.id,
@@ -131,8 +145,6 @@ export function runEvaluationCycle(
 
     if (validatedOpp.isOptionalNudge) {
       eligibleOptional.push(validatedOpp);
-    } else {
-      eligibleRequired.push(validatedOpp);
     }
     return validatedOpp;
   });
@@ -144,7 +156,6 @@ export function runEvaluationCycle(
     weights.minRelevanceThreshold,
   );
 
-  // Also check if a higher-priority scheduled optional opportunity already exists
   const existingScheduledOptional = allOpportunities.filter(
     (o) => o.isOptionalNudge && o.status === 'SCHEDULED',
   );
@@ -155,13 +166,18 @@ export function runEvaluationCycle(
     }
 
     if (!opp.isOptionalNudge) {
-      const schedDecision = scheduleOpportunity(opp, workingState, budget, evaluatedAt);
+      const schedDecision = scheduleOpportunity(
+        opp,
+        workingState,
+        budget,
+        evaluatedAt,
+        reconciledContext,
+      );
       cycleDecisions.push(schedDecision);
       return appendDecision(opp, schedDecision);
     }
 
     if (opp.id === competition.selectedOptionalId) {
-      // Check against any existing already-scheduled optional opportunity for reprioritisation
       const higherExisting = existingScheduledOptional.find(
         (existing) => existing.relevanceScore >= opp.relevanceScore,
       );
@@ -187,7 +203,13 @@ export function runEvaluationCycle(
         return appendDecision(opp, deferDecision);
       }
 
-      const schedDecision = scheduleOpportunity(opp, workingState, budget, evaluatedAt);
+      const schedDecision = scheduleOpportunity(
+        opp,
+        workingState,
+        budget,
+        evaluatedAt,
+        reconciledContext,
+      );
       cycleDecisions.push(schedDecision);
       return appendDecision(opp, schedDecision);
     }
@@ -216,7 +238,6 @@ export function runEvaluationCycle(
       return appendDecision(opp, deferDecision);
     }
 
-    // Suppressed (below relevance threshold or budget exhausted until expiry)
     const belowThreshold = opp.relevanceScore < weights.minRelevanceThreshold;
     const suppressDecision: DecisionResult = {
       opportunityId: opp.id,
@@ -257,7 +278,7 @@ export function runEvaluationCycle(
     lastEvaluatedAt: evaluatedAt,
   };
 
-  // 6. Pre-delivery revalidation for scheduled opportunities (cancels immediately on consent/activity changes, delivers if due now)
+  // 6. Pre-delivery revalidation for scheduled opportunities
   if (deliverImmediate) {
     const hasScheduled = workingState.opportunities.some(
       (o) => o.status === 'SCHEDULED',
@@ -269,6 +290,7 @@ export function runEvaluationCycle(
         evaluatedAt,
         weights,
         budgetConfig,
+        reconciledContext,
       );
       workingState = reval.state;
       cycleDecisions.push(...reval.decisions);
@@ -279,6 +301,7 @@ export function runEvaluationCycle(
     evaluatedAt,
     signalsObserved: signals,
     extractionResult,
+    reconciledContext,
     attentionBudget: evaluateAttentionBudget(workingState, evaluatedAt, budgetConfig),
     decisions: cycleDecisions,
   };
@@ -287,6 +310,28 @@ export function runEvaluationCycle(
     ...workingState,
     lastCycleSummary: summary,
   };
+}
+
+/**
+ * Asynchronous evaluation cycle supporting server-side OpenAI-compatible LLM adapters
+ * with transparent schema/grounding validation and fallback.
+ */
+export async function runEvaluationCycleAsync(
+  rawState: SimulationState,
+  evaluatedAt: string,
+  asyncExtractor: AsyncSemanticExtractor,
+  options: Omit<EvaluationCycleOptions, 'precomputedExtraction'> = {},
+): Promise<SimulationState> {
+  const cleanState = sanitizeSimulationState(rawState);
+  const precomputedExtraction = cleanState.consent.contextObservationConsent
+    ? await asyncExtractor.extractAsync(cleanState.conversationEvents, evaluatedAt)
+    : undefined;
+
+  return runEvaluationCycle(cleanState, evaluatedAt, {
+    ...options,
+    extractor: asyncExtractor,
+    precomputedExtraction,
+  });
 }
 
 export function runDeliveryRevalidation(
@@ -299,13 +344,19 @@ export function runDeliveryRevalidation(
   const budgetConfig = options.budgetConfig ?? DEFAULT_ATTENTION_BUDGET_CONFIG;
 
   const cleanState = sanitizeSimulationState(rawState);
-  const { signals, extractionResult } = observeContext(cleanState, currentTimeIso, extractor);
+  const { signals, extractionResult, reconciledContext } = observeContext(
+    cleanState,
+    currentTimeIso,
+    extractor,
+    options.precomputedExtraction,
+  );
   const reval = revalidateScheduledOpportunities(
     cleanState,
     signals,
     currentTimeIso,
     weights,
     budgetConfig,
+    reconciledContext,
   );
 
   return {
@@ -316,6 +367,7 @@ export function runDeliveryRevalidation(
       evaluatedAt: currentTimeIso,
       signalsObserved: signals,
       extractionResult,
+      reconciledContext,
       attentionBudget: evaluateAttentionBudget(reval.state, currentTimeIso, budgetConfig),
       decisions: reval.decisions,
     },
@@ -374,6 +426,19 @@ export function updateUserPreferences(
     preferences: {
       ...state.preferences,
       ...partial,
+    },
+  };
+}
+
+export function updateUserTimezone(
+  state: SimulationState,
+  timezone: string,
+): SimulationState {
+  return {
+    ...state,
+    user: {
+      ...state.user,
+      timezone: normalizeTimeZone(timezone),
     },
   };
 }

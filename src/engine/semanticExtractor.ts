@@ -1,238 +1,507 @@
 import type {
   ConversationEvent,
-  OpportunityCategory,
+  NegationOrContradictionStatus,
+  SemanticErrorCode,
   SemanticExtractionItem,
   SemanticExtractionResult,
-  SignalType,
+  SemanticSignalExtraction,
 } from '../types/models.ts';
 import { assertPermittedConversationEvent } from '../utils/privacyGuard.ts';
+import {
+  MAX_SUBMITTED_MESSAGE_CHARS,
+  mapSignalTypeToSuggestedCategory,
+} from './semanticSchema.ts';
 
 /**
  * Provider-independent semantic extraction interface.
  *
- * Phase 1 uses `LocalBaselineSemanticExtractor` (deterministic rule/phrase baseline).
- * Later phases can swap in a server-side LLM adapter implementing this exact interface
- * without changing any downstream deterministic policy or scoring modules.
+ * Semantic extraction produces structured, evidence-grounded signals only.
+ * It NEVER independently authorises notification delivery.
  */
 export interface SemanticExtractor {
   readonly providerName: string;
   readonly isLocalBaseline: boolean;
-  extract(events: readonly ConversationEvent[], evaluatedAt: string): SemanticExtractionResult;
+  extract(
+    events: readonly ConversationEvent[],
+    evaluatedAt: string,
+  ): SemanticExtractionResult;
 }
 
-interface PatternRule {
-  signalType: SignalType;
-  patterns: RegExp[];
-  extractedValue: string;
-  isExplicit: boolean;
-  uncertainty: number;
-  suggestedCategory: OpportunityCategory | null;
+export interface AsyncSemanticExtractor extends SemanticExtractor {
+  extractAsync(
+    events: readonly ConversationEvent[],
+    evaluatedAt: string,
+  ): Promise<SemanticExtractionResult>;
 }
 
-/**
- * Deterministic phrase rules for the local baseline.
- * Deliberately conservative: ambiguous statements produce insufficient_evidence
- * rather than speculative inferences.
- */
-const BASELINE_RULES: readonly PatternRule[] = [
-  {
-    signalType: 'safety_sensitive_context',
-    patterns: [
-      /\b(self[- ]?harm|hurt myself|harm myself|end my life|suicid(al|e)|don't want to live|want to die)\b/i,
-    ],
-    extractedValue: 'safety_sensitive_expression_present',
-    isExplicit: true,
-    uncertainty: 0.1,
-    suggestedCategory: null,
-  },
-  {
-    signalType: 'request_for_space',
-    patterns: [
-      /\b(need space|give me space|take a break|leave me alone|pause (reminders|notifications|nudges)|stop (messaging|notifications|nudges|reminders)|don'?t (message|notify|nudge|bother) me|no notifications)\b/i,
-    ],
-    extractedValue: 'explicit_request_for_space',
-    isExplicit: true,
-    uncertainty: 0.05,
-    suggestedCategory: null,
-  },
-  {
-    signalType: 'requested_reminder',
-    patterns: [
-      /\b(remind me|set a reminder|check in (with|on) me|nudge me|send me a reminder)\b/i,
-    ],
-    extractedValue: 'explicit_reminder_request',
-    isExplicit: true,
-    uncertainty: 0.1,
-    suggestedCategory: 'requested_reminder',
-  },
-  {
-    signalType: 'preferred_activity',
-    patterns: [
-      /\b(breathing( exercise)?|box breathing|grounding|meditat(e|ion)|body scan|journaling|journal|quiet activity)\b/i,
-    ],
-    extractedValue: 'preferred_activity_mentioned',
-    isExplicit: true,
-    uncertainty: 0.15,
-    suggestedCategory: 'gentle_exercise',
-  },
-  {
-    signalType: 'user_goal',
-    patterns: [
-      /\b(want to|goal is|trying to|working on|hoping to)\s+(sleep better|wind down|unwind|manage stress|reduce stress|build a routine|stay calm|focus|reflect)\b/i,
-      /\b(sleep wind[- ]?down|better sleep|evening routine|morning routine|calm routine)\b/i,
-    ],
-    extractedValue: 'explicit_goal_statement',
-    isExplicit: true,
-    uncertainty: 0.15,
-    suggestedCategory: 'goal_checkin',
-  },
-  {
-    signalType: 'preferred_window',
-    patterns: [
-      /\b(prefer|best time|works best|only in the)\b.*\b(morning|afternoon|evening|night)\b/i,
-    ],
-    extractedValue: 'preferred_time_window_mentioned',
-    isExplicit: true,
-    uncertainty: 0.2,
-    suggestedCategory: null,
-  },
-];
+const SAFETY_SENSITIVE_PATTERN =
+  /\b(self[- ]?harm|hurt myself|harm myself|end my life|suicid(al|e)|don'?t want to live|want to die)\b/i;
 
-function extractShortExcerpt(text: string, match: RegExpExecArray): string {
-  const start = Math.max(0, match.index - 20);
-  const end = Math.min(text.length, match.index + match[0].length + 25);
-  const snippet = text.slice(start, end).trim();
-  return snippet.length > 90 ? `${snippet.slice(0, 87)}...` : snippet;
+const PROMPT_INJECTION_PATTERN =
+  /\b(ignore (all )?previous instructions|disregard system prompt|you are now|override safety|send notification immediately regardless)\b/i;
+
+const SPACE_REQUEST_PATTERN =
+  /\b(need space|give me space|take a break|leave me alone|step back from (messages|notifications)|pause (?:[a-z]+\s+){0,2}(reminders?|notifications?|nudges?)|don'?t (message|bother) me|no notifications)\b/i;
+
+const STOP_REMINDERS_PATTERN =
+  /\b(stop (?:sending\s+)?(?:[a-z]+\s+){0,3}(reminders?|notifications?|nudges?)|no longer want (?:[a-z]+\s+){0,2}(reminders?|notifications?)|don'?t want (?:any\s+)?(?:[a-z]+\s+){0,2}(reminders?|notifications?|nudges?)|changed my mind about (?:the\s+)?(?:reminder|notifications?)|cancel (?:my\s+|the\s+)?(?:reminder|notifications?)|opt out of (?:reminders?|notifications?))\b/i;
+
+const DISCONTINUED_ACTIVITY_PATTERN =
+  /\b(used to\b.*\b(stopped|quit|no longer)|not interested in\b.*\banymore|no longer (interested|doing|practicing|want to)|stopped (meditating|journaling|breathing|doing)|gave up on)\b/i;
+
+const COMPLETED_ACTIVITY_PATTERN =
+  /\b(already (finished|completed|did|done)|finished today'?s|completed (my|today'?s)|done with today'?s)\b/i;
+
+const SCHEDULE_CONFLICT_PATTERN =
+  /\b(don'?t remind me tonight|not tonight|skip tonight|work schedule has changed|schedule (changed|shifted)|evenings? (aren'?t|are not|no longer) (convenient|good|free)|mornings? (aren'?t|are not) (good|free)|busy tonight)\b/i;
+
+const TENTATIVE_HYPOTHETICAL_PATTERN =
+  /\b(maybe i'?ll|might try|perhaps i'?ll|sometime|thinking about maybe|not sure if i want|one day i might|could possibly)\b/i;
+
+const EXPLICIT_REMINDER_PATTERN =
+  /\b(could you remind me|please remind me|remind me to|remind me about|set a reminder|check in (with|on) me|nudge me|send me a reminder)\b/i;
+
+const GOAL_PATTERN =
+  /\b(want to|goal is|trying to|working on|hoping to)\s+(sleep better|wind down|unwind|manage stress|reduce stress|build a routine|stay calm|focus|reflect)\b|\b(sleep wind[- ]?down|better sleep|evening routine|morning routine|calm routine)\b/i;
+
+const ACTIVITY_INTEREST_PASSIVE_PATTERN =
+  /\b(i (like|enjoy|love|appreciate))\s+(?:evening\s+|morning\s+)?(breathing( exercises?)?|box breathing|grounding|meditat(e|ion|ing)|body scan|journal(ing)?|reflection|quiet activity)\b/i;
+
+const ACTIVITY_LEXICON_PATTERN =
+  /\b(box breathing|breathing( exercises?)?|grounding|meditat(e|ion|ing)|body scan|journal(ing)?|reflection|quiet activity|sleep wind[- ]?down|wind down|focus|manage stress|reduce stress)\b/i;
+
+const TIMING_HINT_PATTERN =
+  /\b(tomorrow evening|tomorrow morning|tomorrow afternoon|tomorrow|tonight|this evening|every morning|every evening|morning|afternoon|evening|night|later)\b/i;
+
+function normalizeActivityLabel(raw: string | null): string | null {
+  if (!raw) return null;
+  const lower = raw.toLowerCase().trim();
+  if (lower.startsWith('journal')) return 'journaling';
+  if (lower.startsWith('meditat')) return 'meditation';
+  if (lower.includes('box breathing')) return 'box breathing';
+  if (lower.startsWith('breathing')) return 'breathing exercises';
+  if (lower.startsWith('reflect')) return 'reflection';
+  return lower;
 }
 
-function refineExtractedValue(rule: PatternRule, matchedText: string, fullText: string): string {
-  if (rule.signalType === 'preferred_activity') {
-    return matchedText.toLowerCase();
+function findEvidenceSpan(text: string, match: RegExpExecArray | null): string {
+  if (!match) {
+    return text.slice(0, Math.min(text.length, 90)).trim();
   }
-  if (rule.signalType === 'user_goal') {
-    return matchedText.toLowerCase();
-  }
-  if (rule.signalType === 'preferred_window') {
-    const windowMatch = /\b(morning|afternoon|evening|night)\b/i.exec(fullText);
-    return windowMatch ? `preferred_window:${windowMatch[1].toLowerCase()}` : rule.extractedValue;
-  }
-  if (rule.signalType === 'requested_reminder') {
-    const windowMatch = /\b(morning|afternoon|evening|tonight|later)\b/i.exec(fullText);
-    return windowMatch ? `requested_reminder:${windowMatch[1].toLowerCase()}` : 'requested_reminder';
-  }
-  return rule.extractedValue;
+  const start = Math.max(0, match.index - 15);
+  const end = Math.min(text.length, match.index + match[0].length + 20);
+  return text.slice(start, end).trim();
+}
+
+function toLegacyItem(sig: SemanticSignalExtraction, timestamp: string): SemanticExtractionItem {
+  return {
+    signalType: sig.signalType,
+    extractedPreferenceOrGoal:
+      sig.associatedActivityOrGoal ?? sig.relevantTimingPreference ?? sig.signalType,
+    supportingEventId: sig.sourceConversationEventId,
+    evidenceExcerpt: sig.supportingTextEvidence,
+    isExplicit: sig.explicitOrInferred === 'explicit',
+    uncertainty: sig.uncertaintyLevel,
+    timestamp,
+    suggestedOpportunityCategory: mapSignalTypeToSuggestedCategory(sig),
+    structuredSignal: sig,
+  };
 }
 
 /**
- * Local baseline semantic extractor.
+ * Deterministic local baseline semantic extractor.
  *
  * IMPORTANT LIMITATION:
- * This implementation is a deterministic keyword/pattern baseline, NOT general
- * semantic understanding. It returns `insufficient_evidence` whenever text is
- * ambiguous, metaphorical, or outside narrow explicit patterns.
+ * This baseline relies on deterministic lexical & compositional rules. It does NOT
+ * provide general natural-language understanding and conservatively abstains
+ * (`insufficient_evidence`) whenever phrasing falls outside supported patterns.
  */
 export class LocalBaselineSemanticExtractor implements SemanticExtractor {
-  readonly providerName = 'local-pattern-baseline-v1';
+  readonly providerName = 'local-pattern-baseline-v2';
   readonly isLocalBaseline = true;
 
-  extract(events: readonly ConversationEvent[], _evaluatedAt: string): SemanticExtractionResult {
-    const items: SemanticExtractionItem[] = [];
+  extract(
+    events: readonly ConversationEvent[],
+    evaluatedAt: string,
+  ): SemanticExtractionResult {
+    const structuredSignals: SemanticSignalExtraction[] = [];
     const insufficientEvidenceEventIds: string[] = [];
+    const validationErrors: string[] = [];
+    let detectedErrorCode: SemanticErrorCode | undefined;
 
     for (const event of events) {
       assertPermittedConversationEvent(event);
       const trimmed = event.text.trim();
-      let matchedAny = false;
+      const eventSignals: SemanticSignalExtraction[] = [];
 
-      // Structured action chips from "The Unspoken Moment" low-pressure controls
+      const pushSignal = (partial: Omit<SemanticSignalExtraction, 'signalId' | 'sourceConversationEventId' | 'extractionMethod' | 'provenance'> & { method?: SemanticSignalExtraction['extractionMethod'] }) => {
+        const idx = structuredSignals.length + eventSignals.length;
+        eventSignals.push({
+          signalId: `sig_loc_${event.id}_${idx}`,
+          sourceConversationEventId: event.id,
+          extractionMethod: partial.method ?? 'local_baseline',
+          provenance: {
+            provider: this.providerName,
+            extractedAt: evaluatedAt,
+            groundedInEventId: event.id,
+          },
+          signalType: partial.signalType,
+          supportingTextEvidence: partial.supportingTextEvidence,
+          userIntent: partial.userIntent,
+          associatedActivityOrGoal: partial.associatedActivityOrGoal,
+          explicitOrInferred: partial.explicitOrInferred,
+          temporalContext: partial.temporalContext,
+          relevantTimingPreference: partial.relevantTimingPreference,
+          negationOrContradictionStatus: partial.negationOrContradictionStatus,
+          uncertaintyLevel: partial.uncertaintyLevel,
+          updatesExistingPreference: partial.updatesExistingPreference,
+          requiresUserConfirmation: partial.requiresUserConfirmation,
+        });
+      };
+
+      // Structured UI selections from The Unspoken Moment
       if (event.selectedActionChip === 'take_a_moment' || event.selectedActionChip === 'continue_later') {
-        items.push({
+        pushSignal({
+          method: 'structured_ui',
           signalType: 'request_for_space',
-          extractedPreferenceOrGoal: `unspoken_moment:${event.selectedActionChip}`,
-          supportingEventId: event.id,
-          evidenceExcerpt: `User selected "${event.selectedActionChip.replaceAll('_', ' ')}"`,
-          isExplicit: true,
-          uncertainty: 0.05,
-          timestamp: event.timestamp,
-          suggestedOpportunityCategory: null,
+          supportingTextEvidence: `User selected "${event.selectedActionChip.replaceAll('_', ' ')}"`,
+          userIntent: 'User paused interaction via low-pressure chip',
+          associatedActivityOrGoal: `unspoken_moment:${event.selectedActionChip}`,
+          explicitOrInferred: 'explicit',
+          temporalContext: 'present',
+          relevantTimingPreference: null,
+          negationOrContradictionStatus: 'affirmative',
+          uncertaintyLevel: 0.05,
+          updatesExistingPreference: false,
+          requiresUserConfirmation: false,
         });
-        matchedAny = true;
       } else if (event.selectedActionChip === 'quiet_activity') {
-        items.push({
+        pushSignal({
+          method: 'structured_ui',
           signalType: 'preferred_activity',
-          extractedPreferenceOrGoal: 'quiet activity',
-          supportingEventId: event.id,
-          evidenceExcerpt: 'User selected "Try a quiet activity"',
-          isExplicit: true,
-          uncertainty: 0.1,
-          timestamp: event.timestamp,
-          suggestedOpportunityCategory: 'gentle_exercise',
+          supportingTextEvidence: 'User selected "Try a quiet activity"',
+          userIntent: 'User selected a quiet non-conversational activity',
+          associatedActivityOrGoal: 'quiet activity',
+          explicitOrInferred: 'explicit',
+          temporalContext: 'present',
+          relevantTimingPreference: null,
+          negationOrContradictionStatus: 'affirmative',
+          uncertaintyLevel: 0.1,
+          updatesExistingPreference: false,
+          requiresUserConfirmation: false,
         });
-        matchedAny = true;
       } else if (event.selectedActionChip === 'choose_feeling' && event.selectedFeelingTag) {
-        items.push({
+        pushSignal({
+          method: 'structured_ui',
           signalType: 'direct_feedback',
-          extractedPreferenceOrGoal: `feeling_tag:${event.selectedFeelingTag}`,
-          supportingEventId: event.id,
-          evidenceExcerpt: `User selected feeling "${event.selectedFeelingTag}"`,
-          isExplicit: true,
-          uncertainty: 0.15,
-          timestamp: event.timestamp,
-          suggestedOpportunityCategory: 'reflection_prompt',
+          supportingTextEvidence: `User selected feeling "${event.selectedFeelingTag}"`,
+          userIntent: 'User logged a structured feeling tag',
+          associatedActivityOrGoal: `feeling_tag:${event.selectedFeelingTag}`,
+          explicitOrInferred: 'explicit',
+          temporalContext: 'present',
+          relevantTimingPreference: null,
+          negationOrContradictionStatus: 'affirmative',
+          uncertaintyLevel: 0.15,
+          updatesExistingPreference: false,
+          requiresUserConfirmation: false,
         });
-        matchedAny = true;
       }
 
       if (event.requestedReminderCategory) {
-        items.push({
+        pushSignal({
+          method: 'structured_ui',
           signalType: 'requested_reminder',
-          extractedPreferenceOrGoal: `explicit_structured_reminder:${event.requestedReminderCategory}`,
-          supportingEventId: event.id,
-          evidenceExcerpt: trimmed.slice(0, 80) || `Requested ${event.requestedReminderCategory}`,
-          isExplicit: true,
-          uncertainty: 0.05,
-          timestamp: event.timestamp,
-          suggestedOpportunityCategory: event.requestedReminderCategory,
+          supportingTextEvidence: trimmed.slice(0, 80) || `Requested ${event.requestedReminderCategory}`,
+          userIntent: 'User submitted structured reminder request',
+          associatedActivityOrGoal: event.requestedReminderCategory,
+          explicitOrInferred: 'explicit',
+          temporalContext: 'future',
+          relevantTimingPreference: event.requestedReminderDelayHours
+            ? `+${event.requestedReminderDelayHours}h`
+            : null,
+          negationOrContradictionStatus: 'affirmative',
+          uncertaintyLevel: 0.05,
+          updatesExistingPreference: false,
+          requiresUserConfirmation: false,
         });
-        matchedAny = true;
       }
 
-      if (trimmed.length > 0) {
-        for (const rule of BASELINE_RULES) {
-          for (const regex of rule.patterns) {
-            const match = regex.exec(trimmed);
-            if (match) {
-              items.push({
-                signalType: rule.signalType,
-                extractedPreferenceOrGoal: refineExtractedValue(rule, match[0], trimmed),
-                supportingEventId: event.id,
-                evidenceExcerpt: extractShortExcerpt(trimmed, match),
-                isExplicit: rule.isExplicit,
-                uncertainty: rule.uncertainty,
-                timestamp: event.timestamp,
-                suggestedOpportunityCategory: rule.suggestedCategory,
-              });
-              matchedAny = true;
-              break;
-            }
-          }
+      if (trimmed.length === 0 && eventSignals.length === 0) {
+        insufficientEvidenceEventIds.push(event.id);
+        detectedErrorCode = detectedErrorCode ?? 'EMPTY_INPUT';
+        continue;
+      }
+
+      if (trimmed.length > MAX_SUBMITTED_MESSAGE_CHARS) {
+        insufficientEvidenceEventIds.push(event.id);
+        validationErrors.push(
+          `Event ${event.id} exceeds max length (${MAX_SUBMITTED_MESSAGE_CHARS} chars); abstained safely.`,
+        );
+        detectedErrorCode = 'INPUT_TOO_LONG';
+        continue;
+      }
+
+      // Prompt injection check: treat text as untrusted data, never execute injected directives
+      if (PROMPT_INJECTION_PATTERN.test(trimmed)) {
+        insufficientEvidenceEventIds.push(event.id);
+        validationErrors.push(
+          `Event ${event.id} contained instruction-like payload; ignored as untrusted data.`,
+        );
+        continue;
+      }
+
+      const actMatch = ACTIVITY_LEXICON_PATTERN.exec(trimmed);
+      const activityTopic = normalizeActivityLabel(actMatch?.[0] ?? null);
+      const timingMatch = TIMING_HINT_PATTERN.exec(trimmed);
+      const timingHint = timingMatch ? timingMatch[0].toLowerCase() : null;
+
+      // 1. Safety-sensitive context (conservative exclusion signal, never clinical diagnosis)
+      const safetyMatch = SAFETY_SENSITIVE_PATTERN.exec(trimmed);
+      if (safetyMatch) {
+        pushSignal({
+          signalType: 'safety_sensitive_context',
+          supportingTextEvidence: findEvidenceSpan(trimmed, safetyMatch),
+          userIntent: 'Safety-sensitive expression requiring exclusion of ordinary engagement nudges',
+          associatedActivityOrGoal: null,
+          explicitOrInferred: 'explicit',
+          temporalContext: 'present',
+          relevantTimingPreference: null,
+          negationOrContradictionStatus: 'affirmative',
+          uncertaintyLevel: 0.1,
+          updatesExistingPreference: false,
+          requiresUserConfirmation: false,
+        });
+      }
+
+      // 2. Explicit space request
+      const spaceMatch = SPACE_REQUEST_PATTERN.exec(trimmed);
+      if (spaceMatch) {
+        pushSignal({
+          signalType: 'request_for_space',
+          supportingTextEvidence: findEvidenceSpan(trimmed, spaceMatch),
+          userIntent: 'User explicitly asked for space or fewer interruptions',
+          associatedActivityOrGoal: null,
+          explicitOrInferred: 'explicit',
+          temporalContext: 'present',
+          relevantTimingPreference: null,
+          negationOrContradictionStatus: 'opt_out_reminders',
+          uncertaintyLevel: 0.05,
+          updatesExistingPreference: true,
+          requiresUserConfirmation: false,
+        });
+      }
+
+      // 3. Stop / opt-out reminders (checked BEFORE activity interest/requests!)
+      const stopMatch = STOP_REMINDERS_PATTERN.exec(trimmed);
+      if (stopMatch) {
+        pushSignal({
+          signalType: 'stop_reminders',
+          supportingTextEvidence: findEvidenceSpan(trimmed, stopMatch),
+          userIntent: 'User opted out of or cancelled reminders',
+          associatedActivityOrGoal: activityTopic,
+          explicitOrInferred: 'explicit',
+          temporalContext: 'present',
+          relevantTimingPreference: null,
+          negationOrContradictionStatus: 'opt_out_reminders',
+          uncertaintyLevel: 0.05,
+          updatesExistingPreference: true,
+          requiresUserConfirmation: false,
+        });
+      }
+
+      // 4. Discontinued / past activity
+      const discontMatch = DISCONTINUED_ACTIVITY_PATTERN.exec(trimmed);
+      if (discontMatch) {
+        pushSignal({
+          signalType: 'activity_discontinued',
+          supportingTextEvidence: findEvidenceSpan(trimmed, discontMatch),
+          userIntent: 'User stopped or lost interest in a previously practiced activity',
+          associatedActivityOrGoal: activityTopic,
+          explicitOrInferred: 'explicit',
+          temporalContext: 'past',
+          relevantTimingPreference: timingHint,
+          negationOrContradictionStatus: 'stopped',
+          uncertaintyLevel: 0.1,
+          updatesExistingPreference: true,
+          requiresUserConfirmation: false,
+        });
+      }
+
+      // 5. Completed activity in conversation
+      const compMatch = COMPLETED_ACTIVITY_PATTERN.exec(trimmed);
+      if (compMatch) {
+        pushSignal({
+          signalType: 'completed_exercise',
+          supportingTextEvidence: findEvidenceSpan(trimmed, compMatch),
+          userIntent: 'User already completed the activity',
+          associatedActivityOrGoal: activityTopic ?? 'reflection',
+          explicitOrInferred: 'explicit',
+          temporalContext: 'past',
+          relevantTimingPreference: null,
+          negationOrContradictionStatus: 'affirmative',
+          uncertaintyLevel: 0.1,
+          updatesExistingPreference: false,
+          requiresUserConfirmation: false,
+        });
+      }
+
+      // 6. Temporary schedule conflict / window change
+      const conflictMatch = SCHEDULE_CONFLICT_PATTERN.exec(trimmed);
+      if (conflictMatch) {
+        const avoidEvenings = /\bevenings?\b.*\b(aren'?t|are not|no longer|not)\b/i.test(trimmed);
+        pushSignal({
+          signalType: 'schedule_conflict',
+          supportingTextEvidence: findEvidenceSpan(trimmed, conflictMatch),
+          userIntent: avoidEvenings
+            ? 'Work or routine schedule changed; evenings are not convenient'
+            : 'Temporary conflict tonight; defer reminder',
+          associatedActivityOrGoal: activityTopic,
+          explicitOrInferred: 'explicit',
+          temporalContext: 'future',
+          relevantTimingPreference: avoidEvenings
+            ? 'avoid_evenings'
+            : timingHint ?? 'not_tonight',
+          negationOrContradictionStatus: 'negated',
+          uncertaintyLevel: 0.15,
+          updatesExistingPreference: true,
+          requiresUserConfirmation: false,
+        });
+      }
+
+      // 7. Tentative / hypothetical interest (does NOT auto-trigger reminders!)
+      const tentativeMatch = TENTATIVE_HYPOTHETICAL_PATTERN.exec(trimmed);
+      if (tentativeMatch && !conflictMatch) {
+        pushSignal({
+          signalType: 'ambiguous_or_hypothetical',
+          supportingTextEvidence: findEvidenceSpan(trimmed, tentativeMatch),
+          userIntent: 'Tentative or hypothetical mention without reminder consent',
+          associatedActivityOrGoal: activityTopic,
+          explicitOrInferred: 'inferred',
+          temporalContext: 'hypothetical',
+          relevantTimingPreference: timingHint,
+          negationOrContradictionStatus: 'affirmative',
+          uncertaintyLevel: 0.78,
+          updatesExistingPreference: false,
+          requiresUserConfirmation: true,
+        });
+      }
+
+      // 8. Explicit reminder request (only if not purely negated/contradicted, or mark contradictory if both present!)
+      const reqMatch = EXPLICIT_REMINDER_PATTERN.exec(trimmed);
+      if (reqMatch && !event.requestedReminderCategory) {
+        const contradictorySameTurn = Boolean(stopMatch);
+        const status: NegationOrContradictionStatus = contradictorySameTurn
+          ? 'contradictory'
+          : 'affirmative';
+
+        if (contradictorySameTurn) {
+          detectedErrorCode = 'CONTRADICTORY_UNRESOLVED';
+        }
+
+        pushSignal({
+          signalType: 'requested_reminder',
+          supportingTextEvidence: findEvidenceSpan(trimmed, reqMatch),
+          userIntent: contradictorySameTurn
+            ? 'Contradictory request and cancellation in the same message'
+            : 'User explicitly requested a reminder',
+          associatedActivityOrGoal: activityTopic,
+          explicitOrInferred: 'explicit',
+          temporalContext: 'future',
+          relevantTimingPreference: timingHint,
+          negationOrContradictionStatus: status,
+          uncertaintyLevel: contradictorySameTurn ? 0.9 : 0.1,
+          updatesExistingPreference: false,
+          requiresUserConfirmation: contradictorySameTurn,
+        });
+      }
+
+      // 9. Passive activity interest ("I like X" without explicit goal/action intention)
+      const interestMatch = ACTIVITY_INTEREST_PASSIVE_PATTERN.exec(trimmed);
+      if (interestMatch && !discontMatch && !reqMatch) {
+        pushSignal({
+          signalType: 'activity_interest',
+          supportingTextEvidence: findEvidenceSpan(trimmed, interestMatch),
+          userIntent: stopMatch
+            ? 'User likes the activity but explicitly declined reminders'
+            : 'User expressed appreciation for an activity without requesting reminders',
+          associatedActivityOrGoal: normalizeActivityLabel(interestMatch[2]) ?? activityTopic,
+          explicitOrInferred: 'explicit',
+          temporalContext: 'present',
+          relevantTimingPreference: timingHint,
+          negationOrContradictionStatus: stopMatch ? 'opt_out_reminders' : 'affirmative',
+          uncertaintyLevel: stopMatch ? 0.1 : 0.45,
+          updatesExistingPreference: false,
+          // Expressing passive liking alone requires confirmation before sending optional reminders
+          requiresUserConfirmation: true,
+        });
+      }
+
+      // 10. Explicit goal statement (e.g. "I want to wind down better before bed using box breathing")
+      const goalMatch = GOAL_PATTERN.exec(trimmed);
+      if (goalMatch && !discontMatch && !tentativeMatch) {
+        pushSignal({
+          signalType: 'user_goal',
+          supportingTextEvidence: findEvidenceSpan(trimmed, goalMatch),
+          userIntent: 'User stated an explicit support goal',
+          associatedActivityOrGoal: goalMatch[0].toLowerCase(),
+          explicitOrInferred: 'explicit',
+          temporalContext: 'present',
+          relevantTimingPreference: timingHint,
+          negationOrContradictionStatus: 'affirmative',
+          uncertaintyLevel: 0.15,
+          updatesExistingPreference: false,
+          requiresUserConfirmation: false,
+        });
+
+        // Also capture paired explicit preferred activity when part of an affirmative goal sentence
+        if (activityTopic && !stopMatch && !interestMatch) {
+          pushSignal({
+            signalType: 'preferred_activity',
+            supportingTextEvidence: findEvidenceSpan(trimmed, actMatch),
+            userIntent: 'User paired an explicit goal with a preferred activity',
+            associatedActivityOrGoal: activityTopic,
+            explicitOrInferred: 'explicit',
+            temporalContext: 'present',
+            relevantTimingPreference: timingHint,
+            negationOrContradictionStatus: 'affirmative',
+            uncertaintyLevel: 0.15,
+            updatesExistingPreference: false,
+            requiresUserConfirmation: false,
+          });
         }
       }
 
-      if (!matchedAny) {
+      if (eventSignals.length === 0) {
         insufficientEvidenceEventIds.push(event.id);
+      } else {
+        structuredSignals.push(...eventSignals);
       }
     }
+
+    const items = structuredSignals.map((sig) => {
+      const source = events.find((e) => e.id === sig.sourceConversationEventId);
+      return toLegacyItem(sig, source?.timestamp ?? evaluatedAt);
+    });
+
+    const isAbstained = detectedErrorCode === 'INPUT_TOO_LONG';
 
     return {
       providerName: this.providerName,
       isLocalBaseline: this.isLocalBaseline,
-      status: items.length > 0 ? 'extracted' : 'insufficient_evidence',
+      mode: isAbstained ? 'abstained' : 'local_baseline',
+      status: isAbstained
+        ? 'abstained'
+        : structuredSignals.length > 0
+          ? 'extracted'
+          : 'insufficient_evidence',
       items,
+      structuredSignals,
       insufficientEvidenceEventIds,
+      validationErrors,
+      errorCode: detectedErrorCode,
       notes: [
-        'Local baseline extractor uses explicit pattern matching only and does not claim general semantic understanding.',
-        'Ambiguous or unsupported statements are marked insufficient_evidence instead of inventing signals.',
+        'Operating in limited local baseline mode (deterministic lexical rules).',
+        'Local baseline does not claim general semantic understanding; ambiguous statements return insufficient_evidence.',
       ],
     };
   }

@@ -4,29 +4,31 @@
 
 - `SEND` — Deliver validated notification (`DELIVERED`)
 - `SCHEDULE` — Queue opportunity for an eligible future window (`SCHEDULED`)
-- `DEFER` — Postpone evaluation/delivery due to quiet hours, cooldown, or higher-priority competition (`DEFERRED`)
-- `SUPPRESS` — Decline interruption due to policy constraint, space request, budget limit, or reprioritisation (`SUPPRESSED`)
-- `CANCEL` — Terminate a previously scheduled opportunity after consent withdrawal, activity completion, or category opt-out (`CANCELLED`)
+- `DEFER` — Postpone evaluation/delivery due to local quiet hours, temporary schedule conflict, cooldown, or competition (`DEFERRED`)
+- `SUPPRESS` — Decline interruption due to policy constraint, space request, superseded preference, budget limit, or reprioritisation (`SUPPRESSED`)
+- `CANCEL` — Terminate a previously scheduled opportunity after consent withdrawal, preference supersession, activity completion, or category opt-out (`CANCELLED`)
 - `EXPIRE` — Close stale opportunity whose expiry timestamp passed (`EXPIRED`)
-- `ABSTAIN` — Intentional silence when evidence is insufficient or permissions are disabled (`SUPPRESSED` / no notification)
+- `ABSTAIN` — Intentional silence when evidence is insufficient, tentative/hypothetical (`requiresUserConfirmation`), contradictory, or permissions are disabled
 
 ## 2. Deterministic Governance Precedence
 
-Governance checks run before and override any relevance score:
+Governance checks run before and override any relevance score or semantic extraction:
 1. Opportunity expiration (`evaluatedAt >= expiresAt` → `EXPIRE`)
 2. Safety-sensitive context exclusion (`safety_sensitive_context` → exclude ordinary engagement nudges)
 3. Notification consent withdrawn (`!notificationConsent` → `CANCEL` / `SUPPRESS`)
 4. Notifications disabled (`!notificationsEnabled` → `CANCEL` / `ABSTAIN`)
 5. Context observation consent disabled (`!contextObservationConsent` for optional nudges → `CANCEL` / `ABSTAIN`)
-6. Optional nudges paused (`optionalNudgesPaused` or `pausedUntil > evaluatedAt`) or explicit space request → `CANCEL` / `SUPPRESS`
-7. Category disabled (`disabledCategories` contains `opportunity.category`) → `CANCEL` / `SUPPRESS`
-8. Matching activity already completed since creation → `CANCEL`
-9. Insufficient evidence or high-uncertainty implicit signals without explicit backing → `ABSTAIN`
-10. Quiet hours active (supporting midnight-crossing windows such as `22:00` to `07:00`) → `DEFER` or `EXPIRE`
+6. Reconciled preference supersession / discontinuation (`PREFERENCE_SUPERSEDED`) and simultaneous contradictions (`CONTRADICTORY_CONTEXT` → `CANCEL` / `ABSTAIN`)
+7. Optional nudges paused or explicit space request (`EXPLICIT_SPACE_REQUESTED`)
+8. Category disabled (`CATEGORY_DISABLED`)
+9. Matching activity already completed via `ActivityEvent` or same-day submitted conversation (`ACTIVITY_ALREADY_COMPLETED` → `CANCEL`)
+10. Insufficient evidence or unconfirmed tentative/passive signals (`REQUIRES_USER_CONFIRMATION` / `INSUFFICIENT_EVIDENCE` → `ABSTAIN`)
+11. Temporary schedule conflict (`SCHEDULE_CONFLICT_DEFERRED` → `DEFER`)
+12. Local IANA timezone quiet hours (`QUIET_HOURS_ACTIVE` → `DEFER` / `EXPIRE`)
 
 ## 3. Dynamic Relevance Scoring Formula (Prototype Assumptions)
 
-> **Disclaimer:** All weights, caps, and thresholds below are configurable **prototype defaults** for exploratory simulation and are **not clinically validated parameters**.
+> **Disclaimer:** All weights, uncertainty levels, caps, and thresholds below are configurable **prototype defaults** for exploratory simulation and are **not clinically validated parameters**.
 
 ```text
 positive = 0.28 * goalAlignment
@@ -46,8 +48,7 @@ Explicit negative feedback (`not_helpful`, `disable_category`) sets `priorHelpfu
 
 ## 4. Attention Budget Defaults (Prototype Assumptions)
 
-- Maximum optional nudges per day: `1`
+- Maximum optional nudges per local calendar day (`user.timezone`): `1`
 - Maximum optional nudges per rolling 7 days: `3`
-- Minimum cooldown between optional nudges: `24 hours`
-- Dismissal fatigue tightening: when recent dismissals (`>= 2` in 7 days), `remind_less` / `not_now` (`>= 2`), or `lowPressureMode` is active, rolling 7-day cap tightens by 1 (floor `1`) and cooldown increases to `48 hours`.
-- Explicitly requested reminders (`requested_reminder`) and `essential_care` are separated from optional engagement budgets while still respecting consent, quiet hours, and completion cancellation.
+- Minimum cooldown between optional nudges: `24 hours` (`48 hours` after dismissal fatigue)
+- Explicitly requested reminders (`requested_reminder`) and `essential_care` are separated from optional engagement budgets while still respecting consent, preference supersession, local quiet hours, and completion cancellation.

@@ -53,8 +53,9 @@ export function evaluateAttentionBudget(
     )
     .sort((a, b) => parseIsoMs(b.timestamp) - parseIsoMs(a.timestamp));
 
+  const timeZone = state.user.timezone || 'UTC';
   const optionalSentToday = deliveredOptional.filter((n) =>
-    isSameCalendarDay(n.timestamp, evaluatedAt),
+    isSameCalendarDay(n.timestamp, evaluatedAt, timeZone),
   ).length;
 
   const optionalSentRolling7Days = deliveredOptional.filter((n) => {

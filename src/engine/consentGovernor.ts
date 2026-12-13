@@ -3,10 +3,12 @@ import type {
   DecisionAction,
   DecisionReason,
   OpportunityStatus,
+  ReconciledContext,
   SimulationState,
   SupportOpportunity,
 } from '../types/models.ts';
 import {
+  isSameCalendarDay,
   isWithinQuietHours,
   nextQuietHoursEndIso,
   parseIsoMs,
@@ -30,15 +32,24 @@ function makeReason(
   return { code, message, observedFact, policyRule };
 }
 
+function matchesTopic(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false;
+  const la = a.toLowerCase();
+  const lb = b.toLowerCase();
+  return la === lb || la.includes(lb) || lb.includes(la);
+}
+
 function hasMatchingCompletedActivity(
   opportunity: SupportOpportunity,
   state: SimulationState,
+  signals: readonly ContextSignal[],
   evaluatedAt: string,
+  timeZone: string,
 ): boolean {
   const createdMs = parseIsoMs(opportunity.createdAt);
   const evalMs = parseIsoMs(evaluatedAt);
 
-  return state.activityEvents.some((act) => {
+  const activityCompleted = state.activityEvents.some((act) => {
     if (act.type !== 'exercise_completed' && act.type !== 'quiet_activity_used') {
       return false;
     }
@@ -49,20 +60,27 @@ function hasMatchingCompletedActivity(
     if (act.relatedCategory && act.relatedCategory === opportunity.category) {
       return true;
     }
-    if (
-      opportunity.associatedGoal &&
-      act.associatedGoal &&
-      act.associatedGoal.toLowerCase() === opportunity.associatedGoal.toLowerCase()
-    ) {
+    if (matchesTopic(act.associatedGoal, opportunity.associatedGoal)) {
       return true;
     }
-    if (
-      opportunity.activityHint &&
-      act.activityName.toLowerCase().includes(opportunity.activityHint.toLowerCase())
-    ) {
+    if (matchesTopic(act.activityName, opportunity.activityHint)) {
       return true;
     }
     return false;
+  });
+
+  if (activityCompleted) return true;
+
+  // Also honour conversational completion statements ("I've already finished today's reflection")
+  return signals.some((sig) => {
+    if (sig.signalType !== 'completed_exercise') return false;
+    if (!isSameCalendarDay(sig.timestamp, evaluatedAt, timeZone)) return false;
+    return (
+      matchesTopic(sig.extractedValue, opportunity.activityHint) ||
+      matchesTopic(sig.extractedValue, opportunity.associatedGoal) ||
+      (opportunity.category === 'reflection_prompt' &&
+        sig.extractedValue.toLowerCase().includes('reflect'))
+    );
   });
 }
 
@@ -97,25 +115,18 @@ function hasExplicitSpaceRequest(
 }
 
 /**
- * Deterministic Consent & Safety Governor.
+ * Deterministic Consent & Safety Governor (Timezone- & Reconciliation-Aware).
  *
  * Enforces hard policy boundaries that CANNOT be overridden by relevance scores.
- * Evaluates opportunities in strict priority order:
- * 1. Expiration
- * 2. Safety-sensitive context exclusion (ordinary engagement nudges excluded)
- * 3. Notification consent & OS permission
- * 4. Explicit request for space / pause optional nudges
- * 5. Category opt-out
- * 6. Activity already completed
- * 7. Insufficient evidence
- * 8. Quiet hours (supports midnight crossing)
  */
 export function evaluateGovernanceConstraints(
   opportunity: SupportOpportunity,
   state: SimulationState,
   signals: readonly ContextSignal[],
   evaluatedAt: string,
+  reconciledContext?: ReconciledContext,
 ): GovernorOutcome {
+  const timeZone = state.user.timezone || 'UTC';
   const isPreviouslyScheduled =
     opportunity.status === 'SCHEDULED' || opportunity.status === 'DEFERRED';
   const evalMs = parseIsoMs(evaluatedAt);
@@ -141,7 +152,6 @@ export function evaluateGovernanceConstraints(
   }
 
   // 2. Safety-sensitive context exclusion
-  // Note: ATTUNE excludes ordinary engagement nudges here without claiming clinical diagnosis or crisis intervention.
   if (hasRecentSafetySensitiveContext(signals, evaluatedAt) && opportunity.category !== 'essential_care') {
     return {
       allowed: false,
@@ -154,7 +164,7 @@ export function evaluateGovernanceConstraints(
           'SAFETY_SENSITIVE_EXCLUDED',
           'Ordinary engagement nudges are excluded when safety-sensitive context is present.',
           'safety_sensitive_context signal observed in permitted history',
-          'Safety policy excludes ordinary nudges; ATTUNE does not perform clinical crisis intervention.',
+          'Safety policy excludes ordinary nudges; ATTUNE does not perform clinical crisis assessment.',
         ),
       ],
     };
@@ -215,7 +225,68 @@ export function evaluateGovernanceConstraints(
     };
   }
 
-  // 4. Explicit pause or request for space
+  // 4. Context reconciliation checks: superseded preferences, opt-out of reminders, or conflicts
+  if (reconciledContext) {
+    const supersededRecord = reconciledContext.supersededSignals.find((sup) =>
+      opportunity.supportingSignalIds.includes(sup.supersededSignalId),
+    );
+    const blockedMatch =
+      reconciledContext.blockedActivitiesOrGoals.includes('*') ||
+      reconciledContext.discontinuedActivitiesOrGoals.includes('*') ||
+      reconciledContext.blockedActivitiesOrGoals.some(
+        (b) => matchesTopic(b, opportunity.activityHint) || matchesTopic(b, opportunity.associatedGoal),
+      ) ||
+      reconciledContext.discontinuedActivitiesOrGoals.some(
+        (b) => matchesTopic(b, opportunity.activityHint) || matchesTopic(b, opportunity.associatedGoal),
+      );
+
+    if (supersededRecord || blockedMatch) {
+      return {
+        allowed: false,
+        recommendedAction: isPreviouslyScheduled ? 'CANCEL' : 'SUPPRESS',
+        resultingStatus: isPreviouslyScheduled ? 'CANCELLED' : 'SUPPRESSED',
+        deferredUntil: null,
+        intentionalSilence: true,
+        reasons: [
+          makeReason(
+            'PREFERENCE_SUPERSEDED',
+            supersededRecord?.reason ??
+              'Later explicit user statement opted out of or discontinued this topic.',
+            supersededRecord
+              ? `supersededBy=${supersededRecord.supersededBySignalId}`
+              : 'blocked/discontinued topic in reconciled context',
+            'Latest explicit user preference overrides earlier positive signals and cancels pending nudges.',
+          ),
+        ],
+      };
+    }
+
+    const relevantConflict = reconciledContext.conflicts.find(
+      (c) =>
+        c.signalIds.some((id) => opportunity.supportingSignalIds.includes(id)) ||
+        matchesTopic(c.targetActivityOrGoal, opportunity.activityHint) ||
+        matchesTopic(c.targetActivityOrGoal, opportunity.associatedGoal),
+    );
+    if (relevantConflict) {
+      return {
+        allowed: false,
+        recommendedAction: isPreviouslyScheduled ? 'CANCEL' : 'ABSTAIN',
+        resultingStatus: isPreviouslyScheduled ? 'CANCELLED' : 'SUPPRESSED',
+        deferredUntil: null,
+        intentionalSilence: true,
+        reasons: [
+          makeReason(
+            'CONTRADICTORY_CONTEXT',
+            relevantConflict.description,
+            `conflictId=${relevantConflict.id}`,
+            'Abstain rather than guess when user statements are contradictory.',
+          ),
+        ],
+      };
+    }
+  }
+
+  // 5. Explicit pause or request for space
   const pauseActive =
     state.consent.optionalNudgesPaused ||
     (state.consent.pausedUntil !== null && parseIsoMs(state.consent.pausedUntil) > evalMs);
@@ -258,7 +329,7 @@ export function evaluateGovernanceConstraints(
     };
   }
 
-  // 5. Category preference opt-out
+  // 6. Category preference opt-out
   if (
     opportunity.isOptionalNudge &&
     state.preferences.disabledCategories.includes(opportunity.category)
@@ -280,8 +351,8 @@ export function evaluateGovernanceConstraints(
     };
   }
 
-  // 6. Activity already completed since opportunity creation
-  if (hasMatchingCompletedActivity(opportunity, state, evaluatedAt)) {
+  // 7. Activity already completed since opportunity creation (or today via conversation)
+  if (hasMatchingCompletedActivity(opportunity, state, signals, evaluatedAt, timeZone)) {
     return {
       allowed: false,
       recommendedAction: 'CANCEL',
@@ -291,7 +362,7 @@ export function evaluateGovernanceConstraints(
       reasons: [
         makeReason(
           'ACTIVITY_ALREADY_COMPLETED',
-          'Matching activity was already completed after this opportunity was created.',
+          'Matching activity was already completed.',
           `Completed activity matched category=${opportunity.category}`,
           'Do not remind users to do something they already completed.',
         ),
@@ -299,8 +370,26 @@ export function evaluateGovernanceConstraints(
     };
   }
 
-  // 7. Insufficient evidence check for optional nudges
+  // 8. Insufficient evidence or unconfirmed signals
   const supportingSignals = signals.filter((s) => opportunity.supportingSignalIds.includes(s.id));
+  if (supportingSignals.some((s) => s.requiresUserConfirmation)) {
+    return {
+      allowed: false,
+      recommendedAction: isPreviouslyScheduled ? 'CANCEL' : 'ABSTAIN',
+      resultingStatus: isPreviouslyScheduled ? 'CANCELLED' : 'SUPPRESSED',
+      deferredUntil: null,
+      intentionalSilence: true,
+      reasons: [
+        makeReason(
+          'REQUIRES_USER_CONFIRMATION',
+          'Supporting signal is tentative or requires explicit user confirmation.',
+          'requiresUserConfirmation=true',
+          'Do not convert uncertain or tentative interest into an interruption without confirmation.',
+        ),
+      ],
+    };
+  }
+
   const hasExplicitBacking = supportingSignals.some((s) => s.isExplicit && s.uncertainty <= 0.5);
   if (opportunity.isOptionalNudge && supportingSignals.length === 0) {
     return {
@@ -341,9 +430,46 @@ export function evaluateGovernanceConstraints(
     };
   }
 
-  // 8. Quiet hours check at evaluation time
-  if (isWithinQuietHours(evaluatedAt, state.preferences.quietHours)) {
-    const resumeAt = nextQuietHoursEndIso(evaluatedAt, state.preferences.quietHours);
+  // 9. Temporary schedule conflict deferral (e.g., "don't remind me tonight, perhaps tomorrow")
+  if (reconciledContext?.deferUntilIso && evalMs < parseIsoMs(reconciledContext.deferUntilIso)) {
+    if (parseIsoMs(reconciledContext.deferUntilIso) >= expiresMs) {
+      return {
+        allowed: false,
+        recommendedAction: 'EXPIRE',
+        resultingStatus: 'EXPIRED',
+        deferredUntil: null,
+        intentionalSilence: true,
+        reasons: [
+          makeReason(
+            'OPPORTUNITY_EXPIRED',
+            'Schedule conflict deferral pushed delivery past opportunity expiry.',
+            `deferUntil=${reconciledContext.deferUntilIso} >= expiresAt=${opportunity.expiresAt}`,
+            'Expire rather than interrupt during a user-indicated conflict.',
+          ),
+        ],
+      };
+    }
+
+    return {
+      allowed: false,
+      recommendedAction: 'DEFER',
+      resultingStatus: 'DEFERRED',
+      deferredUntil: reconciledContext.deferUntilIso,
+      intentionalSilence: true,
+      reasons: [
+        makeReason(
+          'SCHEDULE_CONFLICT_DEFERRED',
+          'Deferred based on user-stated timing conflict.',
+          `deferUntil=${reconciledContext.deferUntilIso}`,
+          'Honour temporary timing conflicts ("not tonight") by deferring.',
+        ),
+      ],
+    };
+  }
+
+  // 10. Quiet hours check in user's IANA timezone
+  if (isWithinQuietHours(evaluatedAt, state.preferences.quietHours, timeZone)) {
+    const resumeAt = nextQuietHoursEndIso(evaluatedAt, state.preferences.quietHours, timeZone);
     if (parseIsoMs(resumeAt) >= expiresMs) {
       return {
         allowed: false,
@@ -371,25 +497,24 @@ export function evaluateGovernanceConstraints(
       reasons: [
         makeReason(
           'QUIET_HOURS_ACTIVE',
-          'Quiet hours are currently active; deferring evaluation until quiet hours end.',
-          `evaluatedAt=${evaluatedAt} inside quiet hours`,
-          'Respect user quiet hours (including midnight-crossing windows).',
+          `Quiet hours active in ${timeZone}; deferring until ${resumeAt}.`,
+          `evaluatedAt=${evaluatedAt}, timeZone=${timeZone}`,
+          'Respect user quiet hours in their local IANA timezone (including midnight crossing & DST).',
         ),
       ],
     };
   }
 
-  // All deterministic governance constraints satisfied
   const passReason = !opportunity.isOptionalNudge
     ? makeReason(
         'EXPLICITLY_REQUESTED_REMINDER',
         'Explicitly requested or essential reminder passed governance checks.',
         `category=${opportunity.category}`,
-        'Honour explicitly requested reminders subject to consent and quiet hours.',
+        'Honour explicitly requested reminders subject to consent, reconciliation, and quiet hours.',
       )
     : makeReason(
         'ELIGIBLE_WITHIN_BUDGET',
-        'Optional support opportunity passed consent, safety, and quiet-hours checks.',
+        'Optional support opportunity passed consent, safety, reconciliation, and quiet-hours checks.',
         `category=${opportunity.category}`,
         'Proceed to dynamic relevance scoring and attention budget selection.',
       );

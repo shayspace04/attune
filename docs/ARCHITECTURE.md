@@ -3,43 +3,39 @@
 ## 1. End-to-End Orchestration Pipeline
 
 ```text
-Permitted Events (submitted conversations, activity logs, consent, preferences, feedback)
+Permitted Submitted Events (conversations, activity logs, consent, preferences, feedback)
   │
   ▼
-[Context Observer]              (src/engine/contextObserver.ts)
-  │  ├─ invokes SemanticExtractor interface (src/engine/semanticExtractor.ts)
-  │  └─ outputs explicit & non-diagnostic implicit ContextSignals with provenance
+[Semantic Extraction Layer]     (src/server/llmSemanticAdapter.ts, api/extract-context.ts, semanticExtractor.ts)
+  │  ├─ schema validation & verbatim evidence grounding (src/engine/semanticSchema.ts)
+  │  └─ transparent fallback to LocalBaselineSemanticExtractor on missing keys/errors
+  ▼
+[Context Observer & Reconciler] (src/engine/contextObserver.ts, contextReconciler.ts)
+  │  └─ reconciles supersessions, conflicts, schedule changes & completions chronologically
   ▼
 [Support Opportunity Detector]  (src/engine/opportunityDetector.ts)
-  │  └─ emits deduplicated SupportOpportunity candidates
+  │  └─ emits deduplicated SupportOpportunity candidates from actionable signals only
   ▼
 [Consent & Safety Governor]     (src/engine/consentGovernor.ts)
-  │  └─ enforces hard policy constraints (consent, pause, safety exclusion, quiet hours, completion)
+  │  └─ enforces hard policy constraints (consent, pause, superseded prefs, safety exclusion, IANA quiet hours)
   ▼
 [Relevance & Attention Budget]  (src/engine/relevanceScorer.ts, attentionBudget.ts)
-  │  └─ dynamically scores candidates & selects highest-priority within caps
+  │  └─ dynamically scores candidates & selects highest-priority within caps in user timezone
   ▼
 [Opportunity Scheduling]        (src/engine/scheduler.ts)
-  │  └─ assigns eligible slot respecting preferred windows, quiet hours & cooldowns
+  │  └─ assigns eligible slot in user's IANA timezone (DST-aware)
   ▼
 [Pre-delivery Revalidation]     (src/engine/deliveryRevalidator.ts)
-  │  └─ re-checks latest consent, activities, quiet hours, expiry & competition at delivery time
+  │  └─ re-checks latest consent, activities, timezone/quiet hours, expiry & competition
   ▼
 [Validated Support Decision]    (SEND / SCHEDULE / DEFER / SUPPRESS / CANCEL / EXPIRE / ABSTAIN)
-  │
-  ▼
-[Feedback & Preference Updates] (src/engine/feedbackProcessor.ts)
 ```
 
 ## 2. Separation of Semantic Interpretation and Policy Enforcement
 
-- **Semantic layer (`SemanticExtractor`):** Accepts submitted `ConversationEvent` items and returns structured context items with `supportingEventId`, `evidenceExcerpt`, `isExplicit`, and `uncertainty`. It **cannot** authorize a notification.
-- **Deterministic policy layer (`consentGovernor.ts`, `attentionBudget.ts`, `deliveryRevalidator.ts`):** Pure, side-effect-free TypeScript functions enforce consent, quiet hours, cooldowns, rolling limits, and safety exclusions regardless of relevance score.
+- **Semantic layer (`SemanticExtractor`, `api/extract-context.ts`):** Interprets explicitly submitted text into structured, schema-validated, evidence-grounded signals (`SemanticSignalExtraction`). It **never** authorises notifications.
+- **Deterministic policy layer (`consentGovernor.ts`, `contextReconciler.ts`, `attentionBudget.ts`, `deliveryRevalidator.ts`):** Pure TypeScript policy enforcement overrides any semantic interpretation or relevance score.
 
-## 3. Privacy Boundary Architecture
+## 3. Timezone-Aware Scheduling
 
-Protected information (`unsentDraft`, `draftText`, `deletedDraft`, `keystrokes`, `clipboardContent`) exists **only** inside transient UI component state (`useState` in `UnspokenMomentPanel.tsx`). `privacyGuard.ts` verifies that no protected keys enter `ConversationEvent` or `SimulationState`.
-
-## 4. Local Baseline vs. Future Server-Side LLM Integration
-
-`LocalBaselineSemanticExtractor` implements `SemanticExtractor` using explicit pattern rules so Phase 1 runs deterministically with zero API credentials. A future phase can add a server-side LLM adapter implementing `SemanticExtractor` behind an API boundary without altering downstream policy modules.
+All calendar-day rollups (`isSameCalendarDay`), quiet hours (`isWithinQuietHours`, `nextQuietHoursEndIso`), preferred windows, and semantic timing hints (`resolveTimingHintToEarliestIso`) evaluate UTC ISO timestamps in the user's configured IANA timezone (`user.timezone`) using `Intl.DateTimeFormat`, handling midnight crossings, timezone shifts, and Daylight Saving Time transitions.

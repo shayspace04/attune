@@ -3,6 +3,7 @@ import type {
   ContextSignal,
   DecisionResult,
   NotificationEvent,
+  ReconciledContext,
   ScoringWeights,
   SimulationState,
   SupportOpportunity,
@@ -37,8 +38,8 @@ export interface RevalidationOutput {
 
 /**
  * Pre-delivery Revalidation:
- * Re-evaluates scheduled and deferred opportunities against the LATEST state
- * before delivery.
+ * Re-evaluates scheduled and deferred opportunities against the LATEST state,
+ * reconciled context, and user IANA timezone before delivery.
  */
 export function revalidateScheduledOpportunities(
   state: SimulationState,
@@ -46,7 +47,9 @@ export function revalidateScheduledOpportunities(
   currentTimeIso: string,
   weights: ScoringWeights = DEFAULT_SCORING_WEIGHTS,
   budgetConfig: AttentionBudgetConfig = DEFAULT_ATTENTION_BUDGET_CONFIG,
+  reconciledContext?: ReconciledContext,
 ): RevalidationOutput {
+  const timeZone = state.user.timezone || 'UTC';
   const currentMs = parseIsoMs(currentTimeIso);
   let workingState = { ...state };
   const decisions: DecisionResult[] = [];
@@ -87,7 +90,13 @@ export function revalidateScheduledOpportunities(
     const index = updatedOpportunities.findIndex((o) => o.id === oppId);
     const opp = updatedOpportunities[index];
 
-    const gov = evaluateGovernanceConstraints(opp, workingState, signals, currentTimeIso);
+    const gov = evaluateGovernanceConstraints(
+      opp,
+      workingState,
+      signals,
+      currentTimeIso,
+      reconciledContext,
+    );
     if (!gov.allowed && gov.recommendedAction && gov.resultingStatus) {
       const decision: DecisionResult = {
         opportunityId: opp.id,
@@ -108,11 +117,12 @@ export function revalidateScheduledOpportunities(
     if (targetMs > currentMs) {
       if (
         opp.scheduledFor &&
-        isWithinQuietHours(opp.scheduledFor, workingState.preferences.quietHours)
+        isWithinQuietHours(opp.scheduledFor, workingState.preferences.quietHours, timeZone)
       ) {
         const shifted = nextQuietHoursEndIso(
           opp.scheduledFor,
           workingState.preferences.quietHours,
+          timeZone,
         );
         if (parseIsoMs(shifted) >= parseIsoMs(opp.expiresAt)) {
           const expireDecision: DecisionResult = {
@@ -126,7 +136,7 @@ export function revalidateScheduledOpportunities(
             reasons: [
               {
                 code: 'OPPORTUNITY_EXPIRED',
-                message: 'Quiet hours update pushed scheduled slot past expiry.',
+                message: 'Quiet hours or timezone update pushed scheduled slot past expiry.',
                 observedFact: `shifted=${shifted} >= expiresAt=${opp.expiresAt}`,
                 policyRule: 'Expire opportunities that cannot be delivered before expiry.',
               },
@@ -146,9 +156,9 @@ export function revalidateScheduledOpportunities(
             reasons: [
               {
                 code: 'QUIET_HOURS_ACTIVE',
-                message: 'Updated quiet hours overlap scheduled delivery; deferred.',
-                observedFact: `old=${opp.scheduledFor}, new=${shifted}`,
-                policyRule: 'Defer scheduled deliveries that fall inside updated quiet hours.',
+                message: `Updated quiet hours/timezone (${timeZone}) overlap scheduled delivery; deferred.`,
+                observedFact: `old=${opp.scheduledFor}, new=${shifted}, tz=${timeZone}`,
+                policyRule: 'Defer scheduled deliveries that fall inside local quiet hours.',
               },
             ],
           };
@@ -234,7 +244,7 @@ export function revalidateScheduledOpportunities(
         {
           code: 'REVALIDATED_FOR_DELIVERY',
           message: 'Pre-delivery revalidation passed all consent, timing, and budget checks.',
-          observedFact: `deliveredAt=${currentTimeIso}, score=${opp.relevanceScore}`,
+          observedFact: `deliveredAt=${currentTimeIso}, tz=${timeZone}, score=${opp.relevanceScore}`,
           policyRule: 'Deliver only after pre-delivery revalidation succeeds.',
         },
       ],

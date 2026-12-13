@@ -1,34 +1,34 @@
 import type {
   ContextSignal,
+  ReconciledContext,
   SemanticExtractionResult,
   SimulationState,
 } from '../types/models.ts';
 import { daysBetween, hoursBetween, parseIsoMs } from '../utils/time.ts';
 import { sanitizeSimulationState } from '../utils/privacyGuard.ts';
+import { reconcileContextSignals } from './contextReconciler.ts';
 import { defaultSemanticExtractor, type SemanticExtractor } from './semanticExtractor.ts';
 
 export interface ObservationOutput {
   signals: ContextSignal[];
   extractionResult: SemanticExtractionResult;
+  reconciledContext: ReconciledContext;
 }
 
 /**
  * Context Observer: translates permitted explicit and implicit events into
- * structured ContextSignal records with full provenance.
- *
- * Privacy & safety rules:
- * - Protected information (unsent drafts, deleted drafts, keystrokes, clipboard) is rejected.
- * - If contextObservationConsent is false, only consent/pause state is respected;
- *   conversational and behavioural context extraction is skipped.
- * - Implicit inactivity is strictly recorded as elapsed timing, never emotional distress.
+ * structured ContextSignal records with full provenance, then runs context
+ * reconciliation to track supersessions and conflicts.
  */
 export function observeContext(
   rawState: SimulationState,
   evaluatedAt: string,
   extractor: SemanticExtractor = defaultSemanticExtractor,
+  precomputedExtraction?: SemanticExtractionResult,
 ): ObservationOutput {
   const state = sanitizeSimulationState(rawState);
   const userId = state.user.id;
+  const timeZone = state.user.timezone || 'UTC';
   const signals: ContextSignal[] = [];
 
   // 1. Explicit consent & pause signals (always observed to enforce governance)
@@ -72,20 +72,25 @@ export function observeContext(
 
   // If user withdrew context observation consent, return governance signals only.
   if (!state.consent.contextObservationConsent) {
+    const emptyExtraction: SemanticExtractionResult = {
+      providerName: extractor.providerName,
+      isLocalBaseline: extractor.isLocalBaseline,
+      mode: 'abstained',
+      status: 'insufficient_evidence',
+      items: [],
+      structuredSignals: [],
+      insufficientEvidenceEventIds: state.conversationEvents.map((e) => e.id),
+      validationErrors: [],
+      notes: ['Context observation consent is disabled; conversation and activity signals were not extracted.'],
+    };
     return {
       signals,
-      extractionResult: {
-        providerName: extractor.providerName,
-        isLocalBaseline: extractor.isLocalBaseline,
-        status: 'insufficient_evidence',
-        items: [],
-        insufficientEvidenceEventIds: state.conversationEvents.map((e) => e.id),
-        notes: ['Context observation consent is disabled; conversation and activity signals were not extracted.'],
-      },
+      extractionResult: emptyExtraction,
+      reconciledContext: reconcileContextSignals(signals, evaluatedAt, timeZone),
     };
   }
 
-  // 2. Explicit user-configured goals, activities, quiet hours, and disabled categories
+  // 2. Explicit user-configured goals, activities, and disabled categories
   for (const goal of state.preferences.selectedGoals) {
     signals.push({
       id: `sig_goal_${userId}_${goal.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
@@ -135,20 +140,31 @@ export function observeContext(
   }
 
   // 3. Semantic extraction from explicitly submitted conversation events
-  const extractionResult = extractor.extract(state.conversationEvents, evaluatedAt);
+  const extractionResult =
+    precomputedExtraction ?? extractor.extract(state.conversationEvents, evaluatedAt);
+
   extractionResult.items.forEach((item, index) => {
+    const struct = item.structuredSignal;
     signals.push({
-      id: `sig_sem_${item.supportingEventId}_${index}`,
+      id: struct?.signalId ?? `sig_sem_${item.supportingEventId}_${index}`,
       userId,
       signalCategory: 'explicit',
       signalType: item.signalType,
-      extractedValue: item.extractedPreferenceOrGoal,
+      extractedValue:
+        struct?.relevantTimingPreference &&
+        (item.signalType === 'schedule_conflict' || item.signalType === 'requested_reminder')
+          ? `${item.extractedPreferenceOrGoal} [${struct.relevantTimingPreference}]`
+          : item.extractedPreferenceOrGoal,
       supportingEventIds: [item.supportingEventId],
       evidenceExcerpt: item.evidenceExcerpt,
       isExplicit: item.isExplicit,
       uncertainty: item.uncertainty,
       timestamp: item.timestamp,
       suggestedCategory: item.suggestedOpportunityCategory,
+      temporalContext: struct?.temporalContext,
+      negationStatus: struct?.negationOrContradictionStatus,
+      requiresUserConfirmation: struct?.requiresUserConfirmation,
+      extractionMethod: struct?.extractionMethod,
     });
   });
 
@@ -240,7 +256,6 @@ export function observeContext(
     }
   }
 
-  // Time since last permitted activity / conversation
   const allEventTimestamps = [
     ...state.activityEvents.map((e) => e.timestamp),
     ...state.conversationEvents.map((e) => e.timestamp),
@@ -266,7 +281,6 @@ export function observeContext(
     });
   }
 
-  // Engagement frequency over 7 days
   const recent7dEvents = allEventTimestamps.filter(
     (ts) => daysBetween(ts, evaluatedAt) >= 0 && daysBetween(ts, evaluatedAt) <= 7,
   );
@@ -285,7 +299,6 @@ export function observeContext(
     nonDiagnosticNote: 'Behavioural cadence count only.',
   });
 
-  // Recent notification frequency & interactions
   const recent7dNotifs = state.notificationEvents.filter(
     (n) =>
       n.outcome !== 'cancelled_before_delivery' &&
@@ -307,5 +320,7 @@ export function observeContext(
     nonDiagnosticNote: 'Delivered notification count for fatigue prevention.',
   });
 
-  return { signals, extractionResult };
+  const reconciledContext = reconcileContextSignals(signals, evaluatedAt, timeZone);
+
+  return { signals, extractionResult, reconciledContext };
 }

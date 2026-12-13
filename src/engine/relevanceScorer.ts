@@ -169,10 +169,11 @@ function computePriorHelpfulness(
 }
 
 function computeTimingSuitability(state: SimulationState, targetIso: string): number {
-  if (isWithinQuietHours(targetIso, state.preferences.quietHours)) {
+  const timeZone = state.user.timezone || 'UTC';
+  if (isWithinQuietHours(targetIso, state.preferences.quietHours, timeZone)) {
     return 0;
   }
-  if (isWithinAnyPreferredWindow(targetIso, state.preferences.preferredWindows)) {
+  if (isWithinAnyPreferredWindow(targetIso, state.preferences.preferredWindows, timeZone)) {
     return 1;
   }
   return 0.45;

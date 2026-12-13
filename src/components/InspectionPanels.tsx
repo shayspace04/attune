@@ -25,19 +25,113 @@ const STATUS_BADGE: Record<string, string> = {
   VALIDATED: 'bg-cyan-950 text-cyan-300 border-cyan-800',
 };
 
+const MODE_BADGE: Record<string, string> = {
+  llm_live: 'border-emerald-800 bg-emerald-950 text-emerald-300',
+  local_baseline: 'border-sky-800 bg-sky-950 text-sky-300',
+  local_fallback: 'border-amber-800 bg-amber-950 text-amber-300',
+  abstained: 'border-rose-800 bg-rose-950 text-rose-300',
+};
+
 export function InspectionPanels({ state, onFeedback }: InspectionPanelsProps) {
-  const budget = state.lastCycleSummary?.attentionBudget;
+  const summary = state.lastCycleSummary;
+  const budget = summary?.attentionBudget;
+  const extraction = summary?.extractionResult;
+  const reconciled = summary?.reconciledContext;
   const latestDelivered =
     state.notificationEvents[state.notificationEvents.length - 1] ?? null;
   const privacyViolations = containsProtectedInformation(state);
 
   return (
     <div className="space-y-4">
+      {/* Semantic Extraction Status & Provenance */}
+      {extraction && (
+        <section className="rounded-lg border border-slate-800 bg-slate-900/70 p-4 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-slate-100">
+              Semantic Intelligence &amp; Extraction Mode
+            </h2>
+            <span
+              className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
+                MODE_BADGE[extraction.mode] ?? 'border-slate-700 bg-slate-800 text-slate-200'
+              }`}
+            >
+              Mode: {extraction.mode} | Provider: {extraction.providerName}
+            </span>
+          </div>
+
+          {extraction.fallbackReason && (
+            <div className="rounded border border-amber-800/70 bg-amber-950/40 px-2.5 py-1.5 text-xs text-amber-200">
+              Fallback reason ({extraction.errorCode}): {extraction.fallbackReason}
+            </div>
+          )}
+
+          {extraction.structuredSignals.length > 0 ? (
+            <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+              {extraction.structuredSignals.map((sig) => (
+                <div
+                  key={sig.signalId}
+                  className="rounded border border-slate-800 bg-slate-950/80 p-2 text-xs space-y-1"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-sky-300">{sig.signalType}</span>
+                    <span className="font-mono text-[11px] text-slate-400">
+                      {sig.extractionMethod} | {sig.temporalContext} | {sig.negationOrContradictionStatus} | heuristic uncertainty={sig.uncertaintyLevel}
+                    </span>
+                  </div>
+                  <div className="text-slate-200">Intent: {sig.userIntent}</div>
+                  <div className="text-slate-400">
+                    Evidence ({sig.sourceConversationEventId}): &ldquo;{sig.supportingTextEvidence}&rdquo;
+                    {sig.relevantTimingPreference && (
+                      <span className="ml-2 text-sky-300">Timing: {sig.relevantTimingPreference}</span>
+                    )}
+                    {sig.requiresUserConfirmation && (
+                      <span className="ml-2 text-amber-300">[Confirmation required]</span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400">
+              No structured semantic signals extracted ({extraction.status}).
+            </p>
+          )}
+        </section>
+      )}
+
+      {/* Context Reconciliation & Conflicts */}
+      {reconciled && (reconciled.supersededSignals.length > 0 || reconciled.conflicts.length > 0 || reconciled.blockedActivitiesOrGoals.length > 0 || reconciled.discontinuedActivitiesOrGoals.length > 0) && (
+        <section className="rounded-lg border border-amber-800/60 bg-slate-900/70 p-4 space-y-2 text-xs">
+          <h2 className="text-sm font-semibold text-amber-200">
+            Context Reconciliation &amp; Superseded Preferences
+          </h2>
+          {reconciled.supersededSignals.map((sup) => (
+            <div key={sup.supersededSignalId} className="rounded border border-slate-800 bg-slate-950 p-2 text-slate-300">
+              <span className="font-mono text-amber-300">SUPERSEDED</span>{' '}
+              <span className="font-mono">{sup.supersededSignalId}</span> → {sup.reason}
+            </div>
+          ))}
+          {reconciled.conflicts.map((conf) => (
+            <div key={conf.id} className="rounded border border-rose-800/70 bg-rose-950/40 p-2 text-rose-200">
+              <span className="font-mono font-semibold">CONFLICT:</span> {conf.description}
+            </div>
+          ))}
+          {(reconciled.blockedActivitiesOrGoals.length > 0 || reconciled.discontinuedActivitiesOrGoals.length > 0) && (
+            <div className="text-slate-300">
+              Blocked/Discontinued topics:{' '}
+              <span className="font-mono text-rose-300">
+                {[...reconciled.blockedActivitiesOrGoals, ...reconciled.discontinuedActivitiesOrGoals].join(', ')}
+              </span>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Attention Budget & Privacy Check */}
       <section className="rounded-lg border border-slate-800 bg-slate-900/70 p-4 space-y-2">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-slate-100">
-            Attention Budget &amp; Privacy Guard
+            Attention Budget ({state.user.timezone}) &amp; Privacy Guard
           </h2>
           <span
             className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
@@ -87,7 +181,7 @@ export function InspectionPanels({ state, onFeedback }: InspectionPanelsProps) {
         <h2 className="text-sm font-semibold text-slate-100">
           Observed Context Signals ({state.observedSignals.length})
         </h2>
-        <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
+        <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
           {state.observedSignals.map((sig) => (
             <div
               key={sig.id}
@@ -157,9 +251,9 @@ export function InspectionPanels({ state, onFeedback }: InspectionPanelsProps) {
 
                   <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-400">
                     <div>Score: <span className="font-mono text-slate-200">{opp.relevanceScore}</span></div>
-                    <div>Goal: <span className="text-slate-200">{opp.associatedGoal ?? '—'}</span></div>
-                    <div>Scheduled: <span className="font-mono text-slate-200">{opp.scheduledFor ?? '—'}</span></div>
-                    <div>Expires: <span className="font-mono text-slate-200">{opp.expiresAt}</span></div>
+                    <div>Goal/Activity: <span className="text-slate-200">{opp.associatedGoal ?? opp.activityHint ?? '—'}</span></div>
+                    <div>Scheduled (UTC): <span className="font-mono text-slate-200">{opp.scheduledFor ?? '—'}</span></div>
+                    <div>Expires (UTC): <span className="font-mono text-slate-200">{opp.expiresAt}</span></div>
                   </div>
 
                   {latestDecision && (

@@ -1,13 +1,16 @@
 import { useCallback, useState } from 'react';
 import { createCustomUserState, SYNTHETIC_FIXTURES } from '../data/syntheticFixtures.ts';
+import { RemoteApiSemanticExtractor } from '../engine/remoteSemanticExtractor.ts';
 import {
   applyUserFeedback,
   recordActivityEvent,
   runDeliveryRevalidation,
   runEvaluationCycle,
+  runEvaluationCycleAsync,
   submitConversationEvent,
   updateUserConsent,
   updateUserPreferences,
+  updateUserTimezone,
 } from '../engine/simulationEngine.ts';
 import type {
   ActivityEventType,
@@ -21,35 +24,65 @@ import type {
 import { addHoursIso } from '../utils/time.ts';
 
 const INITIAL_CLOCK = '2026-12-13T18:30:00.000Z';
+const remoteExtractor = new RemoteApiSemanticExtractor();
 
 export function useSimulationStore() {
   const [simulatedClock, setSimulatedClock] = useState<string>(INITIAL_CLOCK);
+  const [useServerLlm, setUseServerLlm] = useState<boolean>(false);
+  const [isEvaluating, setIsEvaluating] = useState<boolean>(false);
   const [state, setState] = useState<SimulationState>(() =>
     runEvaluationCycle(SYNTHETIC_FIXTURES[0], INITIAL_CLOCK),
   );
 
-  const loadPreset = useCallback((fixtureIndex: number) => {
-    const fixture = SYNTHETIC_FIXTURES[fixtureIndex] ?? SYNTHETIC_FIXTURES[0];
-    setState(runEvaluationCycle(fixture, simulatedClock));
-  }, [simulatedClock]);
+  const evaluateState = useCallback(
+    async (nextState: SimulationState, clockIso: string, deliverImmediate = true) => {
+      if (!useServerLlm) {
+        setState(runEvaluationCycle(nextState, clockIso, { deliverImmediate }));
+        return;
+      }
+      setIsEvaluating(true);
+      try {
+        const result = await runEvaluationCycleAsync(nextState, clockIso, remoteExtractor, {
+          deliverImmediate,
+        });
+        setState(result);
+      } finally {
+        setIsEvaluating(false);
+      }
+    },
+    [useServerLlm],
+  );
 
-  const createNewUser = useCallback((displayName: string, goal: string, activity: string) => {
-    const id = `usr_${Date.now().toString(36)}`;
-    const fresh = createCustomUserState({
-      id,
-      displayName: displayName.trim() || 'Custom User',
-      nowIso: simulatedClock,
-      selectedGoals: goal.trim() ? [goal.trim()] : [],
-      preferredActivities: activity.trim() ? [activity.trim()] : [],
-    });
-    setState(runEvaluationCycle(fresh, simulatedClock));
-  }, [simulatedClock]);
+  const loadPreset = useCallback(
+    (fixtureIndex: number) => {
+      const fixture = SYNTHETIC_FIXTURES[fixtureIndex] ?? SYNTHETIC_FIXTURES[0];
+      void evaluateState(fixture, simulatedClock);
+    },
+    [evaluateState, simulatedClock],
+  );
 
-  const evaluateNow = useCallback((deliverImmediate = true) => {
-    setState((prev) =>
-      runEvaluationCycle(prev, simulatedClock, { deliverImmediate }),
-    );
-  }, [simulatedClock]);
+  const createNewUser = useCallback(
+    (displayName: string, goal: string, activity: string, timezone = 'UTC') => {
+      const id = `usr_${Date.now().toString(36)}`;
+      const fresh = createCustomUserState({
+        id,
+        displayName: displayName.trim() || 'Custom User',
+        nowIso: simulatedClock,
+        selectedGoals: goal.trim() ? [goal.trim()] : [],
+        preferredActivities: activity.trim() ? [activity.trim()] : [],
+      });
+      fresh.user.timezone = timezone;
+      void evaluateState(fresh, simulatedClock);
+    },
+    [evaluateState, simulatedClock],
+  );
+
+  const evaluateNow = useCallback(
+    (deliverImmediate = true) => {
+      void evaluateState(state, simulatedClock, deliverImmediate);
+    },
+    [evaluateState, simulatedClock, state],
+  );
 
   const revalidateNow = useCallback(() => {
     setState((prev) => runDeliveryRevalidation(prev, simulatedClock));
@@ -78,20 +111,18 @@ export function useSimulationStore() {
         'selectedActionChip' | 'selectedFeelingTag' | 'requestedReminderCategory' | 'requestedReminderDelayHours'
       >,
     ) => {
-      setState((prev) => {
-        const event: ConversationEvent = {
-          id: `conv_${Date.now().toString(36)}_${prev.conversationEvents.length}`,
-          userId: prev.user.id,
-          submitted: true,
-          timestamp: simulatedClock,
-          text,
-          ...options,
-        };
-        const withEvent = submitConversationEvent(prev, event);
-        return runEvaluationCycle(withEvent, simulatedClock);
-      });
+      const event: ConversationEvent = {
+        id: `conv_${Date.now().toString(36)}_${state.conversationEvents.length}`,
+        userId: state.user.id,
+        submitted: true,
+        timestamp: simulatedClock,
+        text,
+        ...options,
+      };
+      const withEvent = submitConversationEvent(state, event);
+      void evaluateState(withEvent, simulatedClock);
     },
-    [simulatedClock],
+    [evaluateState, simulatedClock, state],
   );
 
   const logActivity = useCallback(
@@ -101,20 +132,18 @@ export function useSimulationStore() {
       associatedGoal?: string,
       relatedCategory?: OpportunityCategory,
     ) => {
-      setState((prev) => {
-        const withAct = recordActivityEvent(prev, {
-          id: `act_${Date.now().toString(36)}_${prev.activityEvents.length}`,
-          userId: prev.user.id,
-          type,
-          timestamp: simulatedClock,
-          activityName,
-          associatedGoal,
-          relatedCategory,
-        });
-        return runEvaluationCycle(withAct, simulatedClock);
+      const withAct = recordActivityEvent(state, {
+        id: `act_${Date.now().toString(36)}_${state.activityEvents.length}`,
+        userId: state.user.id,
+        type,
+        timestamp: simulatedClock,
+        activityName,
+        associatedGoal,
+        relatedCategory,
       });
+      void evaluateState(withAct, simulatedClock);
     },
-    [simulatedClock],
+    [evaluateState, simulatedClock, state],
   );
 
   const sendFeedback = useCallback(
@@ -123,44 +152,49 @@ export function useSimulationStore() {
       opportunityId?: string,
       category?: OpportunityCategory,
     ) => {
-      setState((prev) => {
-        const updated = applyUserFeedback(prev, {
-          id: `fb_${Date.now().toString(36)}_${prev.feedbackEvents.length}`,
-          userId: prev.user.id,
-          timestamp: simulatedClock,
-          type,
-          opportunityId,
-          category,
-        });
-        return runEvaluationCycle(updated, simulatedClock);
+      const updated = applyUserFeedback(state, {
+        id: `fb_${Date.now().toString(36)}_${state.feedbackEvents.length}`,
+        userId: state.user.id,
+        timestamp: simulatedClock,
+        type,
+        opportunityId,
+        category,
       });
+      void evaluateState(updated, simulatedClock);
     },
-    [simulatedClock],
+    [evaluateState, simulatedClock, state],
   );
 
   const patchConsent = useCallback(
     (partial: Partial<ConsentSettings>) => {
-      setState((prev) => {
-        const updated = updateUserConsent(prev, partial, simulatedClock);
-        return runEvaluationCycle(updated, simulatedClock);
-      });
+      const updated = updateUserConsent(state, partial, simulatedClock);
+      void evaluateState(updated, simulatedClock);
     },
-    [simulatedClock],
+    [evaluateState, simulatedClock, state],
   );
 
   const patchPreferences = useCallback(
     (partial: Partial<UserPreferences>) => {
-      setState((prev) => {
-        const updated = updateUserPreferences(prev, partial);
-        return runEvaluationCycle(updated, simulatedClock);
-      });
+      const updated = updateUserPreferences(state, partial);
+      void evaluateState(updated, simulatedClock);
     },
-    [simulatedClock],
+    [evaluateState, simulatedClock, state],
+  );
+
+  const setUserTimezone = useCallback(
+    (timezone: string) => {
+      const updated = updateUserTimezone(state, timezone);
+      void evaluateState(updated, simulatedClock);
+    },
+    [evaluateState, simulatedClock, state],
   );
 
   return {
     state,
     simulatedClock,
+    useServerLlm,
+    setUseServerLlm,
+    isEvaluating,
     loadPreset,
     createNewUser,
     evaluateNow,
@@ -172,5 +206,6 @@ export function useSimulationStore() {
     sendFeedback,
     patchConsent,
     patchPreferences,
+    setUserTimezone,
   };
 }

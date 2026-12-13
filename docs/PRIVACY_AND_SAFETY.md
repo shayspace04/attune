@@ -2,27 +2,30 @@
 
 ## 1. Three-Tier Signal Classification
 
-1. **Explicit Signals:** Notification consent, OS notification permission, requested reminders, user-selected goals, preferred activities, preferred windows, quiet hours, explicit requests for space, category opt-outs, and direct feedback.
+1. **Explicit Signals:** Notification consent, OS notification permission, requested reminders, user-selected goals, preferred activities, preferred windows, quiet hours, explicit requests for space, category opt-outs, reminder opt-outs, schedule conflicts, and direct feedback.
 2. **Implicit Signals:** Engagement frequency, elapsed time since last activity, completed or unfinished exercises, notification open/dismiss outcomes, recent notification count, and previous activity duration. Implicit signals carry `nonDiagnosticNote` metadata and are **never** treated as proof of emotional state or distress.
-3. **Protected Information (Strictly Excluded):** Unsent message drafts, deleted drafts, keystrokes, clipboard content, and undisclosed information.
+3. **Protected Information (Strictly Excluded):** Unsent message content, deleted drafts, keystrokes, typing speed, draft abandonment history, clipboard content, and undisclosed information.
 
-## 2. Rejection of Unsent Message Analysis
+## 2. Rejection of Unsent Message & Draft-Abandonment Analysis
 
-During product design, analysing unsent or deleted chat drafts was **explicitly evaluated and rejected**:
-- Typing and deleting a draft is a private cognitive boundary; observing it creates surveillance harm and erodes user trust in mental-health tools.
-- Even benign "did you mean to finish typing?" prompts penalise hesitation and pressure users to disclose before they are ready.
-- **Architectural enforcement:** `ConversationEvent` requires `submitted: true`, `UnspokenMomentPanel` isolates `draftText` inside local transient React state, `Clear Draft` resets local state without creating any event or signal, and `privacyGuard.ts` rejects any state snapshot containing protected field keys.
+During product design, analysing unsent messages, deleted drafts, typing speed, or draft abandonment was **explicitly evaluated and rejected**:
+- Typing and clearing a draft is a private boundary; inspecting it creates surveillance harm and erodes trust in mental-health tools.
+- **Architectural & Browser Enforcement:**
+  - `UnspokenMomentPanel` isolates `draftText` inside transient React `useState`; nothing is persisted to `localStorage`, logged to console, or sent over `fetch` while typing or when clicking `Clear Draft`.
+  - Reloading the page never restores cleared drafts.
+  - `privacyGuard.ts` and `api/extract-context.ts` reject `submitted !== true` or any payload carrying protected keys.
+  - Browser-level DOM tests (`tests/privacyBrowser.test.tsx`) verify these invariants in a `jsdom` environment.
 
 ## 3. The Unspoken Moment (Low-Pressure Alternative)
 
-Instead of inferring emotion from abandoned drafts, ATTUNE permanently offers four low-pressure alternatives:
-- **Choose how I'm feeling** (optional structured tag picker)
-- **Try a quiet activity** (non-conversational exercise)
-- **Take a moment** (records explicit preference for space)
-- **Continue later** (acknowledges pausing without guilt or streak penalty)
+Permanent non-typing alternatives work independently without monitoring typing behaviour:
+- **Choose how I'm feeling**
+- **Try a quiet activity**
+- **Take a moment**
+- **Continue later**
 
 ## 4. Safety & Clinical Scope Boundaries
 
-- **Lock-screen privacy:** Composed templates never include private conversation excerpts.
-- **Non-diagnostic copy:** Templates avoid clinical labels, distress assumptions, guilt, urgency, or streak pressure, and are marked `requires_clinical_and_content_review`.
-- **Safety-sensitive context:** When safety-sensitive phrases appear in submitted conversations, ATTUNE excludes ordinary engagement nudges (`SAFETY_SENSITIVE_EXCLUDED`). ATTUNE does **not** claim clinical crisis detection, diagnosis, or emergency intervention.
+- ATTUNE is **not** a mental-health diagnosis system, crisis detection service, emergency monitor, or therapeutic intervention engine.
+- Any `safety_sensitive_context` signal acts strictly as a conservative routing/exclusion flag so ordinary engagement nudges are suppressed (`SAFETY_SENSITIVE_EXCLUDED`).
+- Lock-screen templates never leak raw conversation text and are flagged `requires_clinical_and_content_review`.
