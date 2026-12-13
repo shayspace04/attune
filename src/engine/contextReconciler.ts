@@ -26,12 +26,23 @@ function normalizeTopic(value: string | undefined | null): string | null {
   return cleaned;
 }
 
+function stemWord(word: string): string {
+  if (word.startsWith('journal')) return 'journal';
+  if (word.startsWith('meditat')) return 'meditat';
+  if (word.startsWith('breath')) return 'breath';
+  if (word.startsWith('stretch')) return 'stretch';
+  if (word.startsWith('reflect')) return 'reflect';
+  return word;
+}
+
 function topicsOverlap(a: string | null, b: string | null): boolean {
   if (!a || !b) {
     // A general stop/discontinuation (b === null) applies across matching general reminders
     return b === null;
   }
-  return a === b || a.includes(b) || b.includes(a);
+  const sa = stemWord(a);
+  const sb = stemWord(b);
+  return sa === sb || sa.includes(sb) || sb.includes(sa);
 }
 
 /**
@@ -74,6 +85,29 @@ export function reconcileContextSignals(
         description: sig.evidenceExcerpt
           ? `Contradictory intent in "${sig.evidenceExcerpt}"; abstaining until clarified.`
           : 'Contradictory intent detected; user confirmation required.',
+        requiresConfirmation: true,
+      });
+    }
+  }
+
+  // Also detect intra-event contradictions where an LLM or extractor emits both
+  // an affirmative request/preference and an opt-out/stop signal for the same event
+  for (const [evId, evSignals] of byEvent.entries()) {
+    const reqs = evSignals.filter(
+      (s) =>
+        (s.signalType === 'requested_reminder' || s.signalType === 'user_goal') &&
+        s.negationStatus !== 'contradictory',
+    );
+    const stops = evSignals.filter(
+      (s) => s.signalType === 'stop_reminders' || s.signalType === 'request_for_space',
+    );
+    if (reqs.length > 0 && stops.length > 0) {
+      const target = normalizeTopic(reqs[0].extractedValue) ?? normalizeTopic(stops[0].extractedValue);
+      conflicts.push({
+        id: `conflict_event_${evId}`,
+        signalIds: [...reqs.map((r) => r.id), ...stops.map((s) => s.id)],
+        targetActivityOrGoal: target,
+        description: `Same-message contradiction detected in ${evId}; abstaining until clarified.`,
         requiresConfirmation: true,
       });
     }

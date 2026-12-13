@@ -161,4 +161,64 @@ describe('ATTUNE Phase 4 — Deep Product, Analytics, Fairness & Extraction Audi
       expect(s.counterfactualUserReaction).toContain('Unknown');
     }
   });
+
+  it('reconciles stem variants (meditate vs meditation) and same-event split request+stop contradictions', () => {
+    const t0 = '2026-12-13T18:00:00.000Z';
+    const state = createCustomUserState({
+      id: 'u_stem_contra',
+      displayName: 'Stem Contra',
+      nowIso: t0,
+    });
+    state.conversationEvents.push({
+      id: 'ev_split_llm',
+      userId: state.user.id,
+      submitted: true,
+      timestamp: t0,
+      text: 'Please nudge me to meditate tonight, actually never mind stop sending me meditation reminders.',
+    });
+
+    // Simulate the exact 2-signal split returned by live LLM (requested_reminder 'meditate' + stop_reminders 'meditation')
+    const out = dispatchSimulationEvent(
+      state,
+      { type: 'PREFERENCE_UPDATED', timestamp: t0, partial: {} },
+      {
+        precomputedExtraction: {
+          providerName: 'openai-compatible:mock',
+          isLocalBaseline: false,
+          mode: 'llm_live',
+          status: 'extracted',
+          items: [
+            {
+              signalType: 'requested_reminder',
+              extractedPreferenceOrGoal: 'meditate',
+              supportingEventId: 'ev_split_llm',
+              evidenceExcerpt: 'Please nudge me to meditate tonight',
+              isExplicit: true,
+              uncertainty: 0.1,
+              timestamp: t0,
+              suggestedOpportunityCategory: 'requested_reminder',
+            },
+            {
+              signalType: 'stop_reminders',
+              extractedPreferenceOrGoal: 'meditation',
+              supportingEventId: 'ev_split_llm',
+              evidenceExcerpt: 'actually never mind stop sending me meditation reminders',
+              isExplicit: true,
+              uncertainty: 0.05,
+              timestamp: t0,
+              suggestedOpportunityCategory: null,
+            },
+          ],
+          structuredSignals: [],
+          insufficientEvidenceEventIds: [],
+          validationErrors: [],
+          notes: [],
+        },
+      },
+    ).state;
+
+    expect(out.notificationEvents).toHaveLength(0);
+    expect(out.lastCycleSummary?.reconciledContext?.conflicts.length).toBeGreaterThanOrEqual(1);
+    expect(out.lastCycleSummary?.reconciledContext?.supersededSignals.length).toBeGreaterThanOrEqual(1);
+  });
 });

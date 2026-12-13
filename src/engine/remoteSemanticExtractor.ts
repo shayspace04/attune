@@ -20,12 +20,12 @@ export class RemoteApiSemanticExtractor implements AsyncSemanticExtractor {
   readonly providerName = 'remote-api-client';
   readonly isLocalBaseline = false;
   private readonly endpoint: string;
-  private readonly fetchImpl: typeof fetch;
+  private readonly customFetch?: typeof fetch;
   private readonly fallback = new LocalBaselineSemanticExtractor();
 
-  constructor(endpoint = '/api/extract-context', fetchImpl: typeof fetch = fetch) {
+  constructor(endpoint = '/api/extract-context', fetchImpl?: typeof fetch) {
     this.endpoint = endpoint;
-    this.fetchImpl = fetchImpl;
+    this.customFetch = fetchImpl;
   }
 
   extract(
@@ -50,7 +50,8 @@ export class RemoteApiSemanticExtractor implements AsyncSemanticExtractor {
     }
 
     try {
-      const res = await this.fetchImpl(this.endpoint, {
+      const doFetch = this.customFetch ?? ((url: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(url, init));
+      const res = await doFetch(this.endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

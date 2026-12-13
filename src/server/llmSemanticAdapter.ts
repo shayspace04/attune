@@ -150,7 +150,10 @@ export async function extractWithOpenAiCompatibleAdapter(
   options: LlmAdapterOptions = {},
 ): Promise<SemanticExtractionResult> {
   const env = options.env ?? {};
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const doFetch =
+    options.fetchImpl ??
+    ((url: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) =>
+      globalThis.fetch(url, init));
   const timeoutMs = options.timeoutMs ?? 12000;
   const fallbackPolicy = options.fallbackPolicy ?? 'local_fallback';
 
@@ -208,7 +211,7 @@ export async function extractWithOpenAiCompatibleAdapter(
 
   let response: Response;
   try {
-    response = await fetchImpl(`${baseUrl}/chat/completions`, {
+    response = await doFetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -267,11 +270,20 @@ export async function extractWithOpenAiCompatibleAdapter(
   }
 
   if (!response.ok) {
+    let providerDetail = '';
+    try {
+      const errBody = (await response.json()) as { error?: { message?: string; code?: string } };
+      if (errBody?.error?.message) {
+        providerDetail = ` (${errBody.error.code ?? 'api_error'}: ${errBody.error.message.slice(0, 140)})`;
+      }
+    } catch {
+      // Ignore non-JSON error body
+    }
     return buildFallbackResult(
       events,
       evaluatedAt,
       'NETWORK_ERROR',
-      `LLM provider returned HTTP ${response.status}.`,
+      `LLM provider returned HTTP ${response.status}${providerDetail}.`,
       [],
       fallbackPolicy,
     );

@@ -160,6 +160,8 @@ test.describe('ATTUNE Phase 3 — Real-Browser End-to-End Verification', () => {
     await page.getByRole('button', { name: 'Submit Message' }).click();
     await page.getByRole('tab', { name: 'Decisions' }).click();
     await expect(page.getByText(/local_fallback/i)).toBeVisible();
+    await expect(page.getByText(/HTTP 503/i).first()).toBeVisible();
+    expect(extractionRequests.length).toBeGreaterThanOrEqual(1);
 
     // 19. Fire two rapid semantic submissions concurrently; verify 2nd (newer) completes cleanly
     await page.getByRole('tab', { name: 'Experience' }).click();
