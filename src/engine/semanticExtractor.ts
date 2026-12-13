@@ -45,10 +45,10 @@ const SPACE_REQUEST_PATTERN =
   /\b(need space|give me space|take a break|leave me alone|step back from (messages|notifications)|pause (?:[a-z]+\s+){0,2}(reminders?|notifications?|nudges?)|fewer (reminders?|notifications?|nudges?)|check in less often|remind me less( often)?|too many (reminders?|notifications?|nudges?)|don'?t (message|bother) me|no notifications)\b/i;
 
 const STOP_REMINDERS_PATTERN =
-  /\b(stop (?:sending\s+)?(?:[a-z]+\s+){0,3}(reminders?|notifications?|nudges?|invitations?|games?)|no longer want (?:[a-z]+\s+){0,2}(reminders?|notifications?|invitations?|games?)|don'?t want (?:any\s+)?(?:[a-z]+\s+){0,2}(reminders?|notifications?|nudges?|invitations?|games?)|changed my mind about (?:the\s+)?(?:reminder|notifications?|invitations?|games?)|cancel (?:my\s+|the\s+)?(?:reminder|notifications?|invitations?)|opt out of (?:reminders?|notifications?|little moments|games?)|withdraw(?:ing)? (?:my\s+)?(?:notification\s+)?consent|revoke(?:d)? (?:notification\s+)?permission|turn off (?:all\s+)?(?:reminders?|notifications?|little moments)|decline (?:this\s+|game\s+)?invitation|no thanks[,.]?\s*(?:not into|no|skip)\s+(?:games?|play))\b/i;
+  /\b(stop (?:sending\s+)?(?:[a-z]+\s+){0,3}(reminders?|notifications?|nudges?|invitations?|games?|prompts?)|no longer want (?:[a-z]+\s+){0,2}(reminders?|notifications?|invitations?|games?|prompts?)|don'?t want (?:any\s+)?(?:[a-z]+\s+){0,2}(reminders?|notifications?|nudges?|invitations?|games?|prompts?)|changed my mind about (?:the\s+)?(?:reminder|notifications?|invitations?|games?|prompts?)|cancel (?:my\s+|the\s+)?(?:reminder|notifications?|invitations?|prompts?)|opt out of (?:reminders?|notifications?|little moments|open thread|small wins|games?|appreciation)|withdraw(?:ing)? (?:my\s+)?(?:notification\s+)?consent|revoke(?:d)? (?:notification\s+)?permission|turn off (?:all\s+)?(?:reminders?|notifications?|little moments|open thread|small wins)|decline (?:this\s+|game\s+)?invitation|no thanks[,.]?\s*(?:not into|no|skip)\s+(?:games?|play))\b/i;
 
 const DISCONTINUED_ACTIVITY_PATTERN =
-  /\b(used to\b.*\b(stopped|quit|no longer)|not interested in\b.*\banymore|not for me\b.*\b(games?|tic[\s-]?tac[\s-]?toe|memory)|no longer (interested|doing|practicing|want to)|stopped (meditating|journaling|breathing|playing|doing)|gave up on)\b/i;
+  /\b(used to\b.*\b(stopped|quit|no longer)|not interested in\b.*\banymore|not for me\b.*\b(games?|tic[\s-]?tac[\s-]?toe|memory|appreciation|small wins?)|no longer (interested|doing|practicing|want to)|stopped (meditating|journaling|breathing|playing|doing)|gave up on|let (that|this|it|the thread) go)\b/i;
 
 const COMPLETED_ACTIVITY_PATTERN =
   /\b(already (finished|completed|did|done|played)|finished today'?s|completed (my|today'?s)|done with today'?s)\b/i;
@@ -72,7 +72,19 @@ const PLAY_PREFERENCE_EXPLICIT_PATTERN =
   /\b(prefer|want|would like|'d like|looking for)\s+(?:a\s+|some\s+|to\s+try\s+|to\s+play\s+)?(?:quick\s+|short\s+|brief\s+|optional\s+)?(non[- ]?conversational\s+(activities|breaks?|engagement|games?)|something without talking|play without chatting|light[- ]?hearted\s*(activities|activity|games?|breaks?)|playful\s*breaks?|play\s*breaks?|interactive\s*games?|tic[\s-]?tac[\s-]?toe|memory\s*(match|game)|card\s*match|little moments)\b|\b(don'?t feel like talking|no conversation right now|prefer not to chat)\b/i;
 
 const ACTIVITY_LEXICON_PATTERN =
-  /\b(tic[\s-]?tac[\s-]?toe|memory\s*(match|game)|card\s*match|little moments|light[- ]?hearted\s*(activities|activity|games?|breaks?)|playful\s*breaks?|play\s*breaks?|interactive\s*games?|quick\s*games?|short\s*games?|non[- ]?conversational|games?|box breathing|breathing( exercises?)?|grounding|meditat(e|ion|ing)|body scan|journal(ing)?|reflection|quiet activity|sleep wind[- ]?down|wind down|focus|manage stress|reduce stress)\b/i;
+  /\b(tic[\s-]?tac[\s-]?toe|memory\s*(match|game)|card\s*match|little moments|light[- ]?hearted\s*(activities|activity|games?|breaks?)|playful\s*breaks?|play\s*breaks?|interactive\s*games?|quick\s*games?|short\s*games?|non[- ]?conversational|games?|small wins?|appreciation|open thread|continuation|box breathing|breathing( exercises?)?|grounding|meditat(e|ion|ing)|body scan|journal(ing)?|reflection|quiet activity|sleep wind[- ]?down|wind down|focus|manage stress|reduce stress)\b/i;
+
+const ACCOMPLISHMENT_PATTERN =
+  /\b(small win|accomplished|proud (i|that i|of)|finally managed to|managed to (take|finish|set|keep|complete|stay|pause)|something went (well|really well)|went (well|great|calmly) today|milestone|set a (healthy )?boundary|stayed steady|spoke up for myself|handled (it|that) calmly)\b/i;
+
+const ACCOMPLISHMENT_NEGATION_PATTERN =
+  /\b(didn'?t manage|failed to|couldn'?t|nothing went well|no wins|not proud|didn'?t finish anything|can'?t celebrate)\b/i;
+
+const MIXED_EMOTION_PATTERN =
+  /\b(but still|though i still|still feel exhausted|exhausted|drained|mixed feelings|unsure how i feel|overwhelmed|but i'?m worried)\b/i;
+
+const CONTINUE_THREAD_PATTERN =
+  /\b(pick up where i left off|continue (my|the|that|where i paused)|resume (my|the|unfinished)|get back to (my|that|the)|want to finish (my|the|that) later|unfinished (activity|reflection|breathing|session))\b/i;
 
 const TIMING_HINT_PATTERN =
   /\b(tomorrow evening|tomorrow morning|tomorrow afternoon|tomorrow|tonight|this evening|every morning|every evening|morning|afternoon|evening|night|later)\b/i;
@@ -513,6 +525,53 @@ export class LocalBaselineSemanticExtractor implements SemanticExtractor {
           uncertaintyLevel: 0.15,
           updatesExistingPreference: false,
           requiresUserConfirmation: false,
+        });
+      }
+
+      // 12. Open Thread continuation intention ("pick up where I left off")
+      const continueMatch = CONTINUE_THREAD_PATTERN.exec(trimmed);
+      if (continueMatch && !discontMatch && !tentativeMatch && !stopMatch) {
+        pushSignal({
+          signalType: 'continue_thread_intent',
+          supportingTextEvidence: findEvidenceSpan(trimmed, continueMatch),
+          userIntent: 'User expressed intention to resume an interrupted activity',
+          associatedActivityOrGoal: activityTopic ?? 'reflection',
+          explicitOrInferred: 'explicit',
+          temporalContext: 'future',
+          relevantTimingPreference: timingHint,
+          negationOrContradictionStatus: 'affirmative',
+          uncertaintyLevel: 0.15,
+          updatesExistingPreference: false,
+          requiresUserConfirmation: false,
+        });
+      }
+
+      // 13. Small Wins grounded progress report (never infer emotional cure, guard negation/mixed/hypothetical)
+      const accMatch = ACCOMPLISHMENT_PATTERN.exec(trimmed);
+      if (accMatch && !stopMatch) {
+        const isNegated = ACCOMPLISHMENT_NEGATION_PATTERN.test(trimmed);
+        const isMixed = MIXED_EMOTION_PATTERN.test(trimmed);
+        const isHypothetical = Boolean(tentativeMatch);
+        pushSignal({
+          signalType: 'reported_accomplishment',
+          supportingTextEvidence: findEvidenceSpan(trimmed, accMatch),
+          userIntent: isNegated
+            ? 'User reported difficulty or lack of progress (negated)'
+            : isMixed || isHypothetical
+              ? 'User mentioned positive effort alongside mixed or uncertain context'
+              : 'User explicitly reported a personally meaningful milestone or positive experience',
+          associatedActivityOrGoal: activityTopic ?? 'small win',
+          explicitOrInferred: 'explicit',
+          temporalContext: isHypothetical ? 'hypothetical' : 'present',
+          relevantTimingPreference: timingHint,
+          negationOrContradictionStatus: isNegated
+            ? 'negated'
+            : isMixed
+              ? 'contradictory'
+              : 'affirmative',
+          uncertaintyLevel: isNegated ? 0.1 : isMixed || isHypothetical ? 0.72 : 0.18,
+          updatesExistingPreference: false,
+          requiresUserConfirmation: isNegated || isMixed || isHypothetical,
         });
       }
 

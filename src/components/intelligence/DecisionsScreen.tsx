@@ -9,6 +9,7 @@ import {
   humanExtractionModeLabel,
   humanReasonLabel,
   humanStatusLabel,
+  resolveOpportunityConcept,
   selectFocusOpportunity,
 } from '../../utils/humanLabels.ts';
 import { isWithinQuietHours } from '../../utils/time.ts';
@@ -44,6 +45,16 @@ export function DecisionsScreen({
   );
 
   const focusOpportunity = selectFocusOpportunity(simulation);
+  const conceptInfo = focusOpportunity ? resolveOpportunityConcept(focusOpportunity) : null;
+  const competingWithheld = simulation.opportunities.filter(
+    (o) =>
+      focusOpportunity &&
+      o.id !== focusOpportunity.id &&
+      (o.status === 'SUPPRESSED' ||
+        o.status === 'DEFERRED' ||
+        o.status === 'CANCELLED' ||
+        o.status === 'EXPIRED'),
+  );
 
   const focusLatestDecision = focusOpportunity?.decisionHistory.at(-1) ?? null;
   const focusReason = focusLatestDecision?.reasons[0];
@@ -149,14 +160,18 @@ export function DecisionsScreen({
             2. What ATTUNE considered
           </div>
           <div className="text-sm font-semibold text-[#254A42]">
-            {simulation.opportunities.length > 0
-              ? `${simulation.opportunities.length} candidate reminder(s)`
-              : 'Current conversation & preferences'}
+            {conceptInfo
+              ? `${conceptInfo.label} (${simulation.opportunities.length} candidate${simulation.opportunities.length === 1 ? '' : 's'})`
+              : simulation.opportunities.length > 0
+                ? `${simulation.opportunities.length} candidate reminder(s)`
+                : 'Current conversation & preferences'}
           </div>
           <div className="text-xs text-[#4D6C65]">
-            {extraction
-              ? `${extraction.structuredSignals.length} grounded signal(s) via ${humanExtractionModeLabel(extraction.mode).toLowerCase()}`
-              : 'Checked consent, timing & attention budget'}
+            {conceptInfo
+              ? `${conceptInfo.tagline} • ${extraction ? `${extraction.structuredSignals.length} grounded signal(s)` : 'Checked policy & budget'}`
+              : extraction
+                ? `${extraction.structuredSignals.length} grounded signal(s) via ${humanExtractionModeLabel(extraction.mode).toLowerCase()}`
+                : 'Checked consent, timing & attention budget'}
           </div>
         </section>
 
@@ -166,8 +181,10 @@ export function DecisionsScreen({
           </div>
           <div className="text-sm font-semibold text-[#254A42]">
             {focusOpportunity
-              ? `${humanCategoryLabel(focusOpportunity.category)}: ${humanStatusLabel(focusOpportunity.status)}`
-              : 'Quiet silence — no interruption'}
+              ? conceptInfo?.silenceApplied
+                ? `Intentional Silence (${humanStatusLabel(focusOpportunity.status)})`
+                : `${humanCategoryLabel(focusOpportunity.category)}: ${humanStatusLabel(focusOpportunity.status)}`
+              : 'Intentional Silence — no interruption'}
           </div>
           <div className="text-xs text-[#4D6C65]">
             {focusOpportunity?.status === 'DELIVERED'
@@ -236,6 +253,28 @@ export function DecisionsScreen({
           {reconciled && reconciled.supersededSignals.length > 0 && (
             <div className="rounded-2xl border border-[#E8C9B5] bg-[#F9EFE8] px-3.5 py-2.5 text-xs text-[#5B3A26]">
               Earlier preferences were updated based on newer messages ({reconciled.supersededSignals.length} superseded).
+            </div>
+          )}
+
+          {competingWithheld.length > 0 && (
+            <div className="rounded-2xl border border-[#E4DFD3] bg-white px-3.5 py-2.5 text-xs space-y-1">
+              <div className="font-semibold text-[#254A42]">
+                Other candidates held back under shared Attention Budget ({competingWithheld.length})
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {competingWithheld.map((o) => {
+                  const oReason = o.decisionHistory.at(-1)?.reasons[0];
+                  return (
+                    <span
+                      key={o.id}
+                      className="rounded-lg bg-[#F7F5EF] px-2.5 py-1 text-[11px] text-[#4D6C65]"
+                    >
+                      {humanCategoryLabel(o.category)} ({humanStatusLabel(o.status)}
+                      {oReason ? `: ${humanReasonLabel(oReason.code, oReason.message)}` : ''})
+                    </span>
+                  );
+                })}
+              </div>
             </div>
           )}
         </section>

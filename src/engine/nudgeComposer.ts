@@ -17,6 +17,7 @@ const DISALLOWED_COPY_PATTERNS: readonly RegExp[] = [
   /\b(streak|you missed|don't break|disappoint|guilt|must reply|urgent|act now)\b/i,
   /\b(we noticed you'?re struggling|you seem distressed|are you okay\?)\b/i,
   /\b(you seem lonely|lonely|loneliness|cures? loneliness|haven'?t spoken to me|i miss you|need your attention)\b/i,
+  /\b(we miss you|falling behind|haven'?t checked in for|achieve more|high score|must stay positive)\b/i,
 ];
 
 function sanitizePlaceholder(value: string | null, fallback: string): string {
@@ -88,6 +89,13 @@ export function composeNotification(
       title = 'A little moment';
       body = "A little play break, whenever you're ready—no conversation needed.";
     }
+  } else if (opportunity.category === 'open_thread') {
+    title = 'Pick up where you left off?';
+    body = `Your ${safeActivity} is here whenever you're ready—or feel free to let it go.`;
+  } else if (opportunity.category === 'small_wins') {
+    // Strictly lock-screen safe: never expose the user's specific accomplishment detail
+    title = 'A moment to appreciate yourself.';
+    body = 'Would you like to reflect on something that went well? Optional, anytime.';
   }
 
   const check = validateNotificationCopy(title, body);

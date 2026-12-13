@@ -87,6 +87,7 @@ export function AttuneShell() {
     strategyComparison,
     loadScenario,
     loadLittleMomentsDemo,
+    loadMomentPreset,
     completeOnboarding,
     createNewUserInstant,
     resetPlayback,
@@ -97,6 +98,7 @@ export function AttuneShell() {
     setCustomClockIso,
     submitMessage,
     logActivity,
+    releaseThread,
     respondToNotification,
     submitFeedback,
     updateConsent,
@@ -316,6 +318,7 @@ export function AttuneShell() {
                     setHighlightedActivityId(activityKey);
                     setMySpaceTab('activities');
                   }}
+                  onReleaseThread={releaseThread}
                 />
               ) : null}
 
@@ -340,6 +343,7 @@ export function AttuneShell() {
                   highlightedActivityId={highlightedActivityId}
                   onClearHighlight={() => setHighlightedActivityId(null)}
                   onLogActivity={logActivity}
+                  onReleaseThread={releaseThread}
                   onSubmitFeedback={submitFeedback}
                 />
               ) : null}
@@ -349,6 +353,7 @@ export function AttuneShell() {
                   simulation={simulation}
                   onRespondNotification={respondToNotification}
                   onSubmitFeedback={submitFeedback}
+                  onReleaseThread={releaseThread}
                 />
               ) : null}
 
@@ -476,6 +481,7 @@ export function AttuneShell() {
                 requestStatus={requestStatus}
                 onLoadScenario={loadScenario}
                 onLoadLittleMomentsDemo={() => loadLittleMomentsDemo('theo', 'my_space')}
+                onLoadMomentPreset={loadMomentPreset}
                 onResetPlayback={resetPlayback}
                 onStepNext={stepNextEvent}
                 onTogglePlayback={togglePlayback}
@@ -518,6 +524,7 @@ export function AttuneShell() {
                 onOpenLittleMomentsProfile={(profileId) => {
                   loadLittleMomentsDemo(profileId, 'my_space');
                 }}
+                onLoadMomentPreset={(preset) => loadMomentPreset(preset, 'my_space')}
               />
             ) : null}
           </div>

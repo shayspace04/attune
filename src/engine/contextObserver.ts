@@ -219,7 +219,7 @@ export function observeContext(
         isExplicit: false,
         uncertainty: 0.45,
         timestamp: act.timestamp,
-        suggestedCategory: 'gentle_exercise',
+        suggestedCategory: 'open_thread',
         nonDiagnosticNote:
           'Unfinished activity may mean interruption, feeling finished early, or changed plans — not distress.',
       });

@@ -4,9 +4,12 @@ import type { ProductAnalyticsReport } from '../../engine/analyticsEngine.ts';
 import {
   buildDailyVsQuietComparison,
   buildLittleMomentsComparison,
+  buildOpenThreadComparison,
   type ComparisonInputModifier,
 } from '../../engine/dailyQuietComparison.ts';
 import type { StrategyComparisonReport } from '../../engine/strategyComparison.ts';
+import type { MomentPresetId } from '../../store/useAttuneStore.ts';
+import { humanReasonLabel } from '../../utils/humanLabels.ts';
 
 interface InsightsScreenProps {
   analytics: ProductAnalyticsReport;
@@ -14,6 +17,7 @@ interface InsightsScreenProps {
   clockIso?: string;
   onOpenComparisonProfile?: (scenarioId: string) => void;
   onOpenLittleMomentsProfile?: (profileId: 'theo' | 'sam') => void;
+  onLoadMomentPreset?: (preset: MomentPresetId) => void;
 }
 
 function ProportionBar({
@@ -49,6 +53,7 @@ export function InsightsScreen({
   clockIso,
   onOpenComparisonProfile,
   onOpenLittleMomentsProfile,
+  onLoadMomentPreset,
 }: InsightsScreenProps) {
   const [showMethodology, setShowMethodology] = useState(false);
   const [modifiers, setModifiers] = useState<ComparisonInputModifier>({
@@ -65,6 +70,10 @@ export function InsightsScreen({
   );
   const littleMomentsProfiles = useMemo(
     () => buildLittleMomentsComparison(comparisonAnchor),
+    [comparisonAnchor],
+  );
+  const openThreadProfiles = useMemo(
+    () => buildOpenThreadComparison(comparisonAnchor),
     [comparisonAnchor],
   );
 
@@ -337,6 +346,87 @@ export function InsightsScreen({
               </div>
             </div>
           </section>
+
+          {/* 3b. Five Moments Telemetry & Intentional Silence Breakdown */}
+          <section className="rounded-3xl border border-[#E4DFD3] bg-[#FCFBF8] p-5 space-y-4 shadow-xs">
+            <div className="space-y-1">
+              <h3 className="text-sm font-semibold text-[#254A42]">
+                Five Moments Telemetry &amp; Intentional Silence
+              </h3>
+              <p className="text-xs text-[#4D6C65]">
+                Event-derived counts per support concept. Play duration, open-thread resumption, and withheld nudges are never treated as proof of improved wellbeing.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 text-xs">
+              <div className="rounded-2xl border border-[#E4DFD3] bg-white p-3 space-y-1">
+                <div className="font-semibold text-[#254A42]">1. Unspoken Moment</div>
+                <div className="text-lg font-semibold text-[#254A42]">
+                  {analytics.unspokenMoment.alternativesSelected}
+                </div>
+                <div className="text-[11px] text-[#4D6C65]">
+                  voluntary calm choices • 0 unsent drafts logged
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[#DCD8EC] bg-white p-3 space-y-1">
+                <div className="font-semibold text-[#254A42]">2. Little Moments</div>
+                <div className="text-lg font-semibold text-[#254A42]">
+                  {analytics.littleMoments.gamesCompleted}/{analytics.littleMoments.gameStarts}
+                </div>
+                <div className="text-[11px] text-[#4D6C65]">
+                  completed/started • {analytics.littleMoments.invitationsDelivered} invites •{' '}
+                  {analytics.littleMoments.enjoyedCount} enjoyed
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[#C6D8C9] bg-white p-3 space-y-1">
+                <div className="font-semibold text-[#254A42]">3. The Open Thread</div>
+                <div className="text-lg font-semibold text-[#254A42]">
+                  {analytics.openThread.resumedCompletedCount}
+                </div>
+                <div className="text-[11px] text-[#4D6C65]">
+                  completed/resumed • {analytics.openThread.releasedCount} let go •{' '}
+                  {analytics.openThread.invitationsDelivered} invites
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[#E8C9B5] bg-white p-3 space-y-1">
+                <div className="font-semibold text-[#254A42]">4. Small Wins</div>
+                <div className="text-lg font-semibold text-[#254A42]">
+                  {analytics.smallWins.reflectionsCompleted}
+                </div>
+                <div className="text-[11px] text-[#4D6C65]">
+                  optional moments • {analytics.smallWins.invitationsDelivered} invites •{' '}
+                  {analytics.smallWins.helpfulCount} helpful
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[#DFD9CC] bg-white p-3 space-y-1">
+                <div className="font-semibold text-[#254A42]">5. Intentional Silence</div>
+                <div className="text-lg font-semibold text-[#254A42]">
+                  {analytics.intentionalSilence.withheldTotal}
+                </div>
+                <div className="text-[11px] text-[#4D6C65]">
+                  held back/cancelled • {analytics.intentionalSilence.duplicatesPrevented} dupes prevented
+                </div>
+              </div>
+            </div>
+
+            {analytics.intentionalSilence.reasonBreakdown.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="font-medium text-[#4D6C65] mr-1">Silence reasons:</span>
+                {analytics.intentionalSilence.reasonBreakdown.map((item) => (
+                  <span
+                    key={item.code}
+                    className="rounded-full border border-[#E4DFD3] bg-white px-2.5 py-0.5 text-[#254A42]"
+                  >
+                    {humanReasonLabel(item.code)} ({item.count})
+                  </span>
+                ))}
+              </div>
+            )}
+          </section>
         </>
       )}
 
@@ -533,6 +623,63 @@ export function InsightsScreen({
                     <button
                       type="button"
                       onClick={() => onOpenLittleMomentsProfile(p.profileId)}
+                      className="rounded-lg border border-[#D4CEC0] bg-[#F7F5EF] px-3 py-1.5 text-[11px] font-medium text-[#254A42] hover:bg-[#EBF2EC]"
+                    >
+                      Open {p.displayName}&apos;s Space
+                    </button>
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+        </div>
+
+        {/* Same Inactivity Duration (4d), Different Open Thread Decisions (Iris vs Dana) */}
+        <div className="border-t border-[#E6E0D4] pt-4 space-y-3">
+          <div>
+            <h4 className="text-xs font-semibold text-[#254A42]">
+              Same 4-Day Inactivity, Different Continuity Decisions (The Open Thread Runtime Check)
+            </h4>
+            <p className="text-[11px] text-[#4D6C65]">
+              Both fictional users paused &ldquo;Short reflection&rdquo; 4 days ago, yet diverge based on explicit goals and whether the thread was let go.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {openThreadProfiles.map((p) => (
+              <article
+                key={p.profileId}
+                className="rounded-2xl border border-[#C6D8C9] bg-white p-3.5 space-y-1.5 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#254A42]">{p.displayName}</span>
+                  <span className="rounded-full bg-[#EBF2EC] px-2.5 py-0.5 text-[11px] font-medium text-[#254A42]">
+                    {p.decisionLabel}
+                  </span>
+                </div>
+                <div className="text-[#4D6C65]">
+                  <strong className="text-[#254A42]">Unfinished state:</strong> {p.threadSummary} ({p.inactivityDays}d since pause)
+                </div>
+                <div className="text-[#4D6C65]">
+                  <strong className="text-[#254A42]">Preferences:</strong> {p.preferencesSummary}
+                </div>
+                <div className="text-[#4D6C65]">
+                  <strong className="text-[#254A42]">Reason:</strong> {p.reason}
+                </div>
+                {p.proposedCopy && (
+                  <div className="text-[#4D6C65]">
+                    <strong className="text-[#254A42]">Invitation:</strong> &ldquo;{p.proposedCopy.title}&rdquo; — {p.proposedCopy.body}
+                  </div>
+                )}
+                {onLoadMomentPreset && (
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onLoadMomentPreset(
+                          p.profileId === 'iris' ? 'open_thread' : 'open_thread_released',
+                        )
+                      }
                       className="rounded-lg border border-[#D4CEC0] bg-[#F7F5EF] px-3 py-1.5 text-[11px] font-medium text-[#254A42] hover:bg-[#EBF2EC]"
                     >
                       Open {p.displayName}&apos;s Space

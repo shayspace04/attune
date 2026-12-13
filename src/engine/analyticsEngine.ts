@@ -1,4 +1,4 @@
-import type { SimulationState } from '../types/models.ts';
+import type { DecisionReasonCode, OpportunityCategory, SimulationState } from '../types/models.ts';
 import { containsProtectedInformation } from '../utils/privacyGuard.ts';
 import { daysBetween, hoursBetween, isSameCalendarDay, parseIsoMs } from '../utils/time.ts';
 import { isLittleMomentsTopic } from './littleMomentsGames.ts';
@@ -13,6 +13,38 @@ export interface LittleMomentsAnalytics {
   notForMeCount: number;
   invitationsDismissed: number;
   categoryOptOut: boolean;
+}
+
+export interface UnspokenMomentAnalytics {
+  hasData: boolean;
+  alternativesSelected: number;
+}
+
+export interface OpenThreadAnalytics {
+  hasData: boolean;
+  invitationsDelivered: number;
+  resumedCompletedCount: number;
+  releasedCount: number;
+  helpfulCount: number;
+  notHelpfulCount: number;
+  invitationsDismissed: number;
+  categoryOptOut: boolean;
+}
+
+export interface SmallWinsAnalytics {
+  hasData: boolean;
+  invitationsDelivered: number;
+  reflectionsCompleted: number;
+  helpfulCount: number;
+  notHelpfulCount: number;
+  invitationsDismissed: number;
+  categoryOptOut: boolean;
+}
+
+export interface IntentionalSilenceAnalytics {
+  withheldTotal: number;
+  duplicatesPrevented: number;
+  reasonBreakdown: Array<{ code: DecisionReasonCode; count: number }>;
 }
 
 export interface ProductAnalyticsReport {
@@ -50,8 +82,12 @@ export interface ProductAnalyticsReport {
   activityCompletionAfterDeliveryCount: number;
   attentionBudgetViolations: number;
   privacyViolationCount: number;
-  /** Play break telemetry (play duration never implies clinical improvement) */
+  /** Concept-specific telemetry (strictly event-derived, never clinical proof) */
+  unspokenMoment: UnspokenMomentAnalytics;
   littleMoments: LittleMomentsAnalytics;
+  openThread: OpenThreadAnalytics;
+  smallWins: SmallWinsAnalytics;
+  intentionalSilence: IntentionalSilenceAnalytics;
 }
 
 /**
@@ -210,9 +246,14 @@ export function computeProductAnalytics(
     cat === 'little_moments' || isLittleMomentsTopic(name);
 
   const oppCatById = new Map(state.opportunities.map((o) => [o.id, o.category]));
+  const feedbackMatchesCategory = (
+    f: (typeof uniqueFeedback)[number],
+    cat: OpportunityCategory,
+  ) =>
+    f.category === cat || (f.opportunityId ? oppCatById.get(f.opportunityId) === cat : false);
+
   const isPlayFeedback = (f: (typeof uniqueFeedback)[number]) =>
-    f.category === 'little_moments' ||
-    (f.opportunityId ? oppCatById.get(f.opportunityId) === 'little_moments' : false);
+    feedbackMatchesCategory(f, 'little_moments');
 
   const lmInvitationsDelivered = deliveredNotifs.filter((n) => n.category === 'little_moments').length;
   const lmGameStarts = state.activityEvents.filter(
@@ -258,6 +299,128 @@ export function computeProductAnalytics(
     categoryOptOut: lmCategoryOptOut,
   };
 
+  // Unspoken Moment voluntary alternatives (excluding typing/drafts)
+  const unspokenAlternatives =
+    state.conversationEvents.filter((c) => Boolean(c.selectedActionChip)).length +
+    state.activityEvents.filter(
+      (a) => a.type === 'quiet_activity_used',
+    ).length;
+  const unspokenMoment: UnspokenMomentAnalytics = {
+    hasData: unspokenAlternatives > 0,
+    alternativesSelected: unspokenAlternatives,
+  };
+
+  // Open Thread telemetry
+  const otDelivered = deliveredNotifs.filter((n) => n.category === 'open_thread').length;
+  const unfinishedActivityTimestamps = new Map<string, number>();
+  let otResumedCompleted = 0;
+  for (const act of [...state.activityEvents].sort(
+    (a, b) => parseIsoMs(a.timestamp) - parseIsoMs(b.timestamp),
+  )) {
+    const key = act.activityName.trim().toLowerCase();
+    if (act.type === 'exercise_unfinished') {
+      unfinishedActivityTimestamps.set(key, parseIsoMs(act.timestamp));
+    } else if (
+      (act.type === 'exercise_completed' || act.type === 'quiet_activity_used') &&
+      unfinishedActivityTimestamps.has(key)
+    ) {
+      otResumedCompleted += 1;
+      unfinishedActivityTimestamps.delete(key);
+    } else if (act.type === 'thread_released') {
+      unfinishedActivityTimestamps.delete(key);
+    }
+  }
+  const otReleased = state.activityEvents.filter((a) => a.type === 'thread_released').length;
+  const otHelpful = uniqueFeedback.filter(
+    (f) => f.type === 'helpful' && feedbackMatchesCategory(f, 'open_thread'),
+  ).length;
+  const otNotHelpful = uniqueFeedback.filter(
+    (f) => f.type === 'not_helpful' && feedbackMatchesCategory(f, 'open_thread'),
+  ).length;
+  const otDismissed = deliveredNotifs.filter(
+    (n) => n.category === 'open_thread' && n.outcome === 'dismissed',
+  ).length;
+  const otOptOut =
+    state.preferences.disabledCategories.includes('open_thread') ||
+    uniqueFeedback.some(
+      (f) => f.type === 'disable_category' && feedbackMatchesCategory(f, 'open_thread'),
+    );
+  const openThread: OpenThreadAnalytics = {
+    hasData:
+      otDelivered > 0 ||
+      otResumedCompleted > 0 ||
+      otReleased > 0 ||
+      otOptOut ||
+      state.opportunities.some((o) => o.category === 'open_thread'),
+    invitationsDelivered: otDelivered,
+    resumedCompletedCount: otResumedCompleted,
+    releasedCount: otReleased,
+    helpfulCount: otHelpful,
+    notHelpfulCount: otNotHelpful,
+    invitationsDismissed: otDismissed,
+    categoryOptOut: otOptOut,
+  };
+
+  // Small Wins telemetry
+  const swDelivered = deliveredNotifs.filter((n) => n.category === 'small_wins').length;
+  const swReflections = state.activityEvents.filter(
+    (a) =>
+      a.type === 'exercise_completed' &&
+      (a.relatedCategory === 'small_wins' || a.activityName.toLowerCase().includes('small win')),
+  ).length;
+  const swHelpful = uniqueFeedback.filter(
+    (f) => f.type === 'helpful' && feedbackMatchesCategory(f, 'small_wins'),
+  ).length;
+  const swNotHelpful = uniqueFeedback.filter(
+    (f) => f.type === 'not_helpful' && feedbackMatchesCategory(f, 'small_wins'),
+  ).length;
+  const swDismissed = deliveredNotifs.filter(
+    (n) => n.category === 'small_wins' && n.outcome === 'dismissed',
+  ).length;
+  const swOptOut =
+    state.preferences.disabledCategories.includes('small_wins') ||
+    uniqueFeedback.some(
+      (f) => f.type === 'disable_category' && feedbackMatchesCategory(f, 'small_wins'),
+    );
+  const smallWins: SmallWinsAnalytics = {
+    hasData:
+      swDelivered > 0 ||
+      swReflections > 0 ||
+      swOptOut ||
+      state.opportunities.some((o) => o.category === 'small_wins'),
+    invitationsDelivered: swDelivered,
+    reflectionsCompleted: swReflections,
+    helpfulCount: swHelpful,
+    notHelpfulCount: swNotHelpful,
+    invitationsDismissed: swDismissed,
+    categoryOptOut: swOptOut,
+  };
+
+  // Intentional Silence reason breakdown across withheld opportunities
+  const silenceReasonMap = new Map<DecisionReasonCode, number>();
+  for (const opp of state.opportunities) {
+    const lastDec = opp.decisionHistory.at(-1);
+    if (
+      opp.status === 'SUPPRESSED' ||
+      opp.status === 'CANCELLED' ||
+      opp.status === 'EXPIRED' ||
+      opp.status === 'DEFERRED'
+    ) {
+      const code = lastDec?.reasons[0]?.code;
+      if (code) {
+        silenceReasonMap.set(code, (silenceReasonMap.get(code) ?? 0) + 1);
+      }
+    }
+  }
+  const intentionalSilence: IntentionalSilenceAnalytics = {
+    withheldTotal:
+      suppressedOpportunities + cancelledOpportunities + expiredOpportunities + deferredOpportunities,
+    duplicatesPrevented: duplicatePreventedCount,
+    reasonBreakdown: Array.from(silenceReasonMap.entries())
+      .map(([code, count]) => ({ code, count }))
+      .sort((a, b) => b.count - a.count),
+  };
+
   return {
     isSyntheticData: true,
     hasData:
@@ -291,6 +454,10 @@ export function computeProductAnalytics(
     activityCompletionAfterDeliveryCount,
     attentionBudgetViolations,
     privacyViolationCount,
+    unspokenMoment,
     littleMoments,
+    openThread,
+    smallWins,
+    intentionalSilence,
   };
 }

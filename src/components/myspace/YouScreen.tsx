@@ -36,6 +36,8 @@ const CATEGORY_CHOICES: OpportunityCategory[] = [
   'gentle_exercise',
   'reflection_prompt',
   'little_moments',
+  'open_thread',
+  'small_wins',
 ];
 
 const TIMEZONES = [
@@ -375,6 +377,9 @@ export function YouScreen({
               );
             })}
           </div>
+          <p className="text-[11px] leading-relaxed text-[#4D6C65]">
+            Intentional Silence (suppressing or cancelling reminders when context doesn&apos;t support them) and Unspoken Moment draft privacy remain permanently active across all support formats.
+          </p>
         </div>
 
         <div className="border-t border-[#E6E0D4] pt-3 flex items-center justify-between">

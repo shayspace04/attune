@@ -5,6 +5,7 @@ import type {
   OpportunityStatus,
   SemanticExtractionResult,
   SimulationState,
+  SupportConcept,
   SupportOpportunity,
 } from '../types/models.ts';
 import { getZonedDateParts, normalizeTimeZone, parseIsoMs } from './time.ts';
@@ -23,6 +24,59 @@ export function humanCategoryLabel(category: OpportunityCategory): string {
       return 'Reflection reminder';
     case 'little_moments':
       return 'Little Moments';
+    case 'open_thread':
+      return 'The Open Thread';
+    case 'small_wins':
+      return 'Small Wins';
+  }
+}
+
+export function resolveOpportunityConcept(opp: SupportOpportunity): {
+  concept: SupportConcept | 'core_support';
+  label: string;
+  tagline: string;
+  silenceApplied: boolean;
+} {
+  const latest = opp.decisionHistory.at(-1);
+  const silenceApplied = Boolean(
+    latest?.intentionalSilence &&
+      (opp.status === 'SUPPRESSED' ||
+        opp.status === 'CANCELLED' ||
+        opp.status === 'EXPIRED' ||
+        opp.status === 'DEFERRED'),
+  );
+
+  switch (opp.category) {
+    case 'little_moments':
+      return {
+        concept: 'little_moments',
+        label: 'Little Moments',
+        tagline: 'Interaction without the pressure to reflect.',
+        silenceApplied,
+      };
+    case 'open_thread':
+      return {
+        concept: 'open_thread',
+        label: 'The Open Thread',
+        tagline: 'Continuity without the pressure to start over.',
+        silenceApplied,
+      };
+    case 'small_wins':
+      return {
+        concept: 'small_wins',
+        label: 'Small Wins',
+        tagline: 'Appreciation without the pressure to achieve more.',
+        silenceApplied,
+      };
+    default:
+      return {
+        concept: silenceApplied ? 'intentional_silence' : 'core_support',
+        label: humanCategoryLabel(opp.category),
+        tagline: silenceApplied
+          ? 'Support without the pressure to respond.'
+          : 'Support that listens before it acts.',
+        silenceApplied,
+      };
   }
 }
 

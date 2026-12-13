@@ -49,11 +49,18 @@ export class RemoteApiSemanticExtractor implements AsyncSemanticExtractor {
       return this.fallback.extract(events, evaluatedAt);
     }
 
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId =
+      controller && !this.customFetch
+        ? setTimeout(() => controller.abort(), 14_000)
+        : null;
+
     try {
       const doFetch = this.customFetch ?? ((url: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(url, init));
       const res = await doFetch(this.endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: !this.customFetch && controller ? controller.signal : undefined,
         body: JSON.stringify({
           events: events.map((e) => ({
             id: e.id,
@@ -113,6 +120,10 @@ export class RemoteApiSemanticExtractor implements AsyncSemanticExtractor {
           'Server extraction endpoint unreachable; fell back transparently to limited local baseline.',
         ],
       };
+    } finally {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+      }
     }
   }
 }

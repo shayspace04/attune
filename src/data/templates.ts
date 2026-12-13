@@ -72,4 +72,24 @@ export const PROTOTYPE_NOTIFICATION_TEMPLATES: readonly NotificationTemplate[] =
     reviewStatus: 'requires_clinical_and_content_review',
     tone: 'neutral_supportive',
   },
+  {
+    id: 'tpl_open_thread_v1',
+    category: 'open_thread',
+    title: 'Pick up where you left off?',
+    bodyTemplate:
+      'Your {activity} is here whenever you are ready—or let it go anytime.',
+    isPrototypeContent: true,
+    reviewStatus: 'requires_clinical_and_content_review',
+    tone: 'neutral_supportive',
+  },
+  {
+    id: 'tpl_small_wins_v1',
+    category: 'small_wins',
+    title: 'A moment to appreciate yourself',
+    bodyTemplate:
+      'Would you like to reflect on something that went well? Completely optional, anytime.',
+    isPrototypeContent: true,
+    reviewStatus: 'requires_clinical_and_content_review',
+    tone: 'neutral_supportive',
+  },
 ];

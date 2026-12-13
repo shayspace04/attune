@@ -14,6 +14,7 @@ import {
   resolveTimingHintToEarliestIso,
 } from '../utils/time.ts';
 import { isLittleMomentsTopic, normalizeLittleMomentActivity } from './littleMomentsGames.ts';
+import { extractOpenThreads } from './openThread.ts';
 
 const DEFAULT_EXPIRY_HOURS: Record<OpportunityCategory, number> = {
   requested_reminder: 36,
@@ -22,6 +23,8 @@ const DEFAULT_EXPIRY_HOURS: Record<OpportunityCategory, number> = {
   gentle_exercise: 24,
   reflection_prompt: 18,
   little_moments: 24,
+  open_thread: 120,
+  small_wins: 30,
 };
 
 const EMPTY_RELEVANCE_INPUTS: RelevanceInputs = {
@@ -248,14 +251,13 @@ export function detectSupportOpportunities(
     });
   }
 
-  // 3. Explicit preferred_activity or recent unfinished_exercise -> gentle_exercise
+  // 3. Explicit non-play preferred_activity -> gentle_exercise
   // Note: passive `activity_interest` ("I like X") intentionally does NOT generate an automatic nudge!
   const activitySignals = signalPool.filter(
     (s) =>
-      (s.signalType === 'preferred_activity' &&
-        isSignalActionable(s) &&
-        !isLittleMomentsTopic(s.extractedValue)) ||
-      (s.signalType === 'unfinished_exercise' && !isLittleMomentsTopic(s.extractedValue)),
+      s.signalType === 'preferred_activity' &&
+      isSignalActionable(s) &&
+      !isLittleMomentsTopic(s.extractedValue),
   );
   if (activitySignals.length > 0) {
     const explicitAct = activitySignals.find((s) => s.isExplicit);
@@ -365,6 +367,163 @@ export function detectSupportOpportunities(
           ? reconciledContext.deferUntilIso
           : evaluatedAt,
       expiresAt: addHoursIso(evaluatedAt, DEFAULT_EXPIRY_HOURS.little_moments),
+      relevanceInputs: { ...EMPTY_RELEVANCE_INPUTS },
+      relevanceScore: 0,
+      status: 'DETECTED',
+      scheduledFor: null,
+      decisionHistory: [],
+    });
+  }
+
+  // 6. The Open Thread — unfinished meaningful activities backed by continuity signals (never inactivity alone)
+  const openThreads = extractOpenThreads(state, evaluatedAt);
+  const continueIntentSignals = signalPool.filter(
+    (s) => s.signalType === 'continue_thread_intent' && isSignalActionable(s),
+  );
+  const positiveFeedbackSignals = signalPool.filter(
+    (s) =>
+      s.signalType === 'direct_feedback' &&
+      s.extractedValue.startsWith('helpful'),
+  );
+  const activeGoalSignals = signalPool.filter(
+    (s) => s.signalType === 'user_goal' && isSignalActionable(s),
+  );
+
+  for (const thread of openThreads) {
+    const unfinSig = signalPool.find(
+      (s) =>
+        s.signalType === 'unfinished_exercise' &&
+        s.supportingEventIds.includes(thread.eventId),
+    );
+    const matchingGoalSig = activeGoalSignals.find(
+      (g) =>
+        thread.associatedGoal &&
+        (g.extractedValue.toLowerCase().includes(thread.associatedGoal.toLowerCase()) ||
+          thread.associatedGoal.toLowerCase().includes(g.extractedValue.toLowerCase())),
+    );
+    const explicitContinueSig = continueIntentSignals.find(
+      (c) =>
+        !c.extractedValue ||
+        c.extractedValue === 'reflection' ||
+        thread.activityName.toLowerCase().includes(c.extractedValue.toLowerCase()) ||
+        c.extractedValue.toLowerCase().includes(thread.activityName.toLowerCase()),
+    );
+    const threadFeedbackSig = positiveFeedbackSignals[positiveFeedbackSignals.length - 1];
+
+    // Require genuine continuity evidence: goal alignment OR explicit continue intent OR positive feedback
+    const supportingBackers = [matchingGoalSig, explicitContinueSig, threadFeedbackSig].filter(
+      (x): x is NonNullable<typeof x> => Boolean(x),
+    );
+    if (supportingBackers.length === 0) {
+      continue;
+    }
+
+    const threadAgeHours = hoursBetween(thread.pausedAt, evaluatedAt);
+    if (threadAgeHours < 0 || threadAgeHours > 240) {
+      continue;
+    }
+
+    const threadSignalIds = [
+      ...(unfinSig ? [unfinSig.id] : []),
+      ...supportingBackers.map((b) => b.id),
+    ];
+    const threadEventIds = [
+      thread.eventId,
+      ...supportingBackers.flatMap((b) => b.supportingEventIds),
+    ];
+
+    const hasExplicitContinue = Boolean(explicitContinueSig);
+    const minPauseCooldownIso = hasExplicitContinue
+      ? evaluatedAt
+      : addHoursIso(thread.pausedAt, 2);
+    const earliestCandidates = [
+      evaluatedAt,
+      minPauseCooldownIso,
+      ...(reconciledContext?.deferUntilIso ? [reconciledContext.deferUntilIso] : []),
+    ];
+    const earliestEligibleAt = earliestCandidates.reduce((latest, iso) =>
+      parseIsoMs(iso) > parseIsoMs(latest) ? iso : latest,
+    );
+
+    registerCandidate({
+      id: buildOpportunityId(userId, 'open_thread', threadSignalIds, evaluatedAt),
+      userId,
+      category: 'open_thread',
+      isOptionalNudge: true,
+      supportingEventIds: Array.from(new Set(threadEventIds)),
+      supportingSignalIds: Array.from(new Set(threadSignalIds)),
+      associatedGoal: thread.associatedGoal ?? state.preferences.selectedGoals[0] ?? null,
+      activityHint: thread.activityName,
+      createdAt: evaluatedAt,
+      earliestEligibleAt,
+      expiresAt: addHoursIso(evaluatedAt, DEFAULT_EXPIRY_HOURS.open_thread),
+      relevanceInputs: { ...EMPTY_RELEVANCE_INPUTS },
+      relevanceScore: 0,
+      status: 'DETECTED',
+      scheduledFor: null,
+      decisionHistory: [],
+    });
+    break; // Propose at most one Open Thread candidate per evaluation cycle
+  }
+
+  // Also support explicit continue_thread_intent without a matching local unfinished event
+  if (openThreads.length === 0 && continueIntentSignals.length > 0) {
+    const latestContinue = continueIntentSignals[continueIntentSignals.length - 1];
+    registerCandidate({
+      id: buildOpportunityId(userId, 'open_thread', [latestContinue.id], evaluatedAt),
+      userId,
+      category: 'open_thread',
+      isOptionalNudge: true,
+      supportingEventIds: latestContinue.supportingEventIds,
+      supportingSignalIds: [latestContinue.id],
+      associatedGoal: state.preferences.selectedGoals[0] ?? null,
+      activityHint: latestContinue.extractedValue || state.preferences.preferredActivities[0] || 'reflection',
+      createdAt: evaluatedAt,
+      earliestEligibleAt:
+        reconciledContext?.deferUntilIso && parseIsoMs(reconciledContext.deferUntilIso) > parseIsoMs(evaluatedAt)
+          ? reconciledContext.deferUntilIso
+          : evaluatedAt,
+      expiresAt: addHoursIso(evaluatedAt, DEFAULT_EXPIRY_HOURS.open_thread),
+      relevanceInputs: { ...EMPTY_RELEVANCE_INPUTS },
+      relevanceScore: 0,
+      status: 'DETECTED',
+      scheduledFor: null,
+      decisionHistory: [],
+    });
+  }
+
+  // 7. Small Wins — grounded user-reported accomplishments (distinct from routine activity completions)
+  const smallWinSignals = signalPool.filter(
+    (s) =>
+      s.signalType === 'reported_accomplishment' &&
+      isSignalActionable(s) &&
+      hoursBetween(s.timestamp, evaluatedAt) >= 0 &&
+      hoursBetween(s.timestamp, evaluatedAt) <= 48,
+  );
+  const recentSmallWinsNotif = state.notificationEvents.some(
+    (n) =>
+      n.category === 'small_wins' &&
+      n.outcome !== 'cancelled_before_delivery' &&
+      hoursBetween(n.timestamp, evaluatedAt) >= 0 &&
+      hoursBetween(n.timestamp, evaluatedAt) < 36,
+  );
+  if (smallWinSignals.length > 0 && !recentSmallWinsNotif) {
+    const latestWin = smallWinSignals[smallWinSignals.length - 1];
+    registerCandidate({
+      id: buildOpportunityId(userId, 'small_wins', [latestWin.id], latestWin.timestamp),
+      userId,
+      category: 'small_wins',
+      isOptionalNudge: true,
+      supportingEventIds: latestWin.supportingEventIds,
+      supportingSignalIds: [latestWin.id],
+      associatedGoal: 'appreciate progress',
+      activityHint: 'appreciation reflection',
+      createdAt: evaluatedAt,
+      earliestEligibleAt:
+        reconciledContext?.deferUntilIso && parseIsoMs(reconciledContext.deferUntilIso) > parseIsoMs(evaluatedAt)
+          ? reconciledContext.deferUntilIso
+          : evaluatedAt,
+      expiresAt: addHoursIso(latestWin.timestamp, DEFAULT_EXPIRY_HOURS.small_wins),
       relevanceInputs: { ...EMPTY_RELEVANCE_INPUTS },
       relevanceScore: 0,
       status: 'DETECTED',

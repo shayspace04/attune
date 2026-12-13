@@ -1,4 +1,8 @@
-import { createLittleMomentsDemoInput } from '../data/syntheticFixtures.ts';
+import {
+  createLittleMomentsDemoInput,
+  createOpenThreadComparisonInputs,
+  createSmallWinsDemoInitial,
+} from '../data/syntheticFixtures.ts';
 import { SCENARIO_LIBRARY } from '../data/scenarioLibrary.ts';
 import type { OpportunityCategory, SimulationState, SupportOpportunity } from '../types/models.ts';
 import {
@@ -420,4 +424,146 @@ export function buildLittleMomentsComparison(
       'I like quick games sometimes, please stop sending me game invitations.',
     ),
   ];
+}
+
+export interface OpenThreadComparisonProfile {
+  profileId: 'iris' | 'dana';
+  displayName: string;
+  inactivityDays: number;
+  threadSummary: string;
+  preferencesSummary: string;
+  decisionLabel: string;
+  proposedCopy: { title: string; body: string } | null;
+  reason: string;
+  runtimeState: SimulationState;
+}
+
+/**
+ * Compares two users with identical 4-day inactivity after an unfinished reflection:
+ * Iris keeps her goal & positive continuity context; Dana explicitly let the thread go.
+ */
+export function buildOpenThreadComparison(
+  anchorIso: string,
+): OpenThreadComparisonProfile[] {
+  const { irisInitial, danaInitial, pausedAtIso } =
+    createOpenThreadComparisonInputs(anchorIso);
+  const pausedMs = Date.parse(pausedAtIso);
+
+  const irisRes = replayEventTimeline(irisInitial, [
+    {
+      type: 'FEEDBACK_SUBMITTED',
+      timestamp: new Date(pausedMs - 24 * 3600_000).toISOString(),
+      feedbackType: 'helpful',
+      category: 'open_thread',
+    },
+    {
+      type: 'ACTIVITY_ABANDONED',
+      timestamp: pausedAtIso,
+      activityName: 'short reflection',
+      associatedGoal: 'evening reflection',
+      durationMinutes: 1,
+      pausedRemainingSeconds: 115,
+    },
+    {
+      type: 'TIME_ADVANCED',
+      timestamp: anchorIso,
+    },
+  ]);
+
+  const danaRes = replayEventTimeline(danaInitial, [
+    {
+      type: 'ACTIVITY_ABANDONED',
+      timestamp: pausedAtIso,
+      activityName: 'short reflection',
+      associatedGoal: 'evening reflection',
+      durationMinutes: 1,
+      pausedRemainingSeconds: 115,
+    },
+    {
+      type: 'ACTIVITY_THREAD_RELEASED',
+      timestamp: new Date(pausedMs + 10 * 60_000).toISOString(),
+      activityName: 'short reflection',
+      associatedGoal: 'evening reflection',
+    },
+    {
+      type: 'CONVERSATION_SUBMITTED',
+      timestamp: new Date(pausedMs + 15 * 60_000).toISOString(),
+      text: 'I want to let that go and turn off goal reminders for now.',
+    },
+    {
+      type: 'PREFERENCE_UPDATED',
+      timestamp: new Date(pausedMs + 20 * 60_000).toISOString(),
+      partial: { selectedGoals: [], disabledCategories: ['open_thread', 'goal_checkin'] },
+    },
+    {
+      type: 'TIME_ADVANCED',
+      timestamp: anchorIso,
+    },
+  ]);
+
+  const summarizeOt = (
+    profileId: 'iris' | 'dana',
+    state: SimulationState,
+    threadSummary: string,
+  ): OpenThreadComparisonProfile => {
+    const focus =
+      state.opportunities.find((o) => o.category === 'open_thread') ??
+      selectFocusOpportunity(state);
+    const dec = focus?.decisionHistory.at(-1) ?? state.lastCycleSummary?.decisions.at(-1) ?? null;
+    const reason = dec?.reasons[0];
+    const proposed = deriveProposedMessage(state, focus);
+
+    return {
+      profileId,
+      displayName: state.user.displayName,
+      inactivityDays: 4,
+      threadSummary,
+      preferencesSummary: summarizePreferences(state),
+      decisionLabel: dec ? humanActionLabel(dec.action) : 'Chose not to send',
+      proposedCopy: proposed,
+      reason: reason
+        ? humanReasonLabel(reason.code, reason.message)
+        : 'Thread was let go cleanly—Intentional Silence applies.',
+      runtimeState: state,
+    };
+  };
+
+  return [
+    summarizeOt(
+      'iris',
+      irisRes.state,
+      'Paused Short reflection with 1:55 remaining • evening reflection goal active',
+    ),
+    summarizeOt(
+      'dana',
+      danaRes.state,
+      'Paused Short reflection, then clicked "Let this go" and paused reminders',
+    ),
+  ];
+}
+
+export function buildSmallWinsDemoState(anchorIso: string): {
+  initialState: SimulationState;
+  runtimeState: SimulationState;
+} {
+  const { initialState, eventIso } = createSmallWinsDemoInitial(anchorIso);
+  const replayed = replayEventTimeline(initialState, [
+    {
+      type: 'ACTIVITY_COMPLETED',
+      timestamp: new Date(Date.parse(eventIso) - 24 * 3600_000).toISOString(),
+      activityName: 'journaling',
+      associatedGoal: 'stay calm',
+      durationMinutes: 3,
+    },
+    {
+      type: 'CONVERSATION_SUBMITTED',
+      timestamp: eventIso,
+      text: 'Small win today: I set a healthy boundary during a busy call and stayed steady.',
+    },
+    {
+      type: 'TIME_ADVANCED',
+      timestamp: anchorIso,
+    },
+  ]);
+  return { initialState, runtimeState: replayed.state };
 }

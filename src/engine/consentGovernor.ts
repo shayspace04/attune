@@ -8,12 +8,14 @@ import type {
   SupportOpportunity,
 } from '../types/models.ts';
 import {
+  hoursBetween,
   isSameCalendarDay,
   isWithinQuietHours,
   nextQuietHoursEndIso,
   parseIsoMs,
 } from '../utils/time.ts';
 import { isLittleMomentsTopic } from './littleMomentsGames.ts';
+import { extractOpenThreads, normalizeThreadActivity } from './openThread.ts';
 
 export interface GovernorOutcome {
   allowed: boolean;
@@ -403,6 +405,93 @@ export function evaluateGovernanceConstraints(
         ),
       ],
     };
+  }
+
+  // 7b. Open Thread revalidation: cancel if user explicitly let the thread go or already resumed/closed it
+  if (opportunity.category === 'open_thread') {
+    const releasedAfterCreate = state.activityEvents.some(
+      (act) =>
+        act.type === 'thread_released' &&
+        parseIsoMs(act.timestamp) >= parseIsoMs(opportunity.createdAt) &&
+        parseIsoMs(act.timestamp) <= evalMs &&
+        (!opportunity.activityHint ||
+          matchesTopic(act.activityName, opportunity.activityHint)),
+    );
+    if (releasedAfterCreate) {
+      return {
+        allowed: false,
+        recommendedAction: isPreviouslyScheduled ? 'CANCEL' : 'SUPPRESS',
+        resultingStatus: isPreviouslyScheduled ? 'CANCELLED' : 'SUPPRESSED',
+        deferredUntil: null,
+        intentionalSilence: true,
+        reasons: [
+          makeReason(
+            'PREFERENCE_SUPERSEDED',
+            'User chose to let this activity go.',
+            `thread_released recorded for ${opportunity.activityHint ?? 'activity'}`,
+            'Letting an open thread go immediately invalidates continuation invitations.',
+          ),
+        ],
+      };
+    }
+
+    const activeThreads = extractOpenThreads(state, evaluatedAt);
+    const hasUnfinishedOrigin = opportunity.supportingEventIds.some((id) =>
+      state.activityEvents.some((a) => a.id === id && a.type === 'exercise_unfinished'),
+    );
+    const threadStillOpen = activeThreads.some(
+      (t) =>
+        !opportunity.activityHint ||
+        normalizeThreadActivity(t.activityName) ===
+          normalizeThreadActivity(opportunity.activityHint) ||
+        matchesTopic(t.activityName, opportunity.activityHint),
+    );
+    if (hasUnfinishedOrigin && !threadStillOpen) {
+      return {
+        allowed: false,
+        recommendedAction: isPreviouslyScheduled ? 'CANCEL' : 'SUPPRESS',
+        resultingStatus: isPreviouslyScheduled ? 'CANCELLED' : 'SUPPRESSED',
+        deferredUntil: null,
+        intentionalSilence: true,
+        reasons: [
+          makeReason(
+            'ACTIVITY_ALREADY_COMPLETED',
+            'The unfinished activity has already been resumed or closed.',
+            `No open thread remaining for ${opportunity.activityHint ?? 'activity'}`,
+            'Only deliver Open Thread invitations while the activity remains unfinished.',
+          ),
+        ],
+      };
+    }
+  }
+
+  // 7c. Small Wins revalidation: withhold if similar appreciation prompt arrived recently (within 36h)
+  if (opportunity.category === 'small_wins') {
+    const recentSimilarDelivered = state.notificationEvents.some(
+      (n) =>
+        n.category === 'small_wins' &&
+        n.outcome !== 'cancelled_before_delivery' &&
+        n.opportunityId !== opportunity.id &&
+        hoursBetween(n.timestamp, evaluatedAt) >= 0 &&
+        hoursBetween(n.timestamp, evaluatedAt) < 36,
+    );
+    if (recentSimilarDelivered) {
+      return {
+        allowed: false,
+        recommendedAction: isPreviouslyScheduled ? 'CANCEL' : 'SUPPRESS',
+        resultingStatus: isPreviouslyScheduled ? 'CANCELLED' : 'SUPPRESSED',
+        deferredUntil: null,
+        intentionalSilence: true,
+        reasons: [
+          makeReason(
+            'DUPLICATE_OPPORTUNITY',
+            'A similar Small Wins prompt was delivered recently.',
+            'recent small_wins delivered within 36h',
+            'Avoid repetitive appreciation notifications.',
+          ),
+        ],
+      };
+    }
   }
 
   // 8. Insufficient evidence or unconfirmed signals

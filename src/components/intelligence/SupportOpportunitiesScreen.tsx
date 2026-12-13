@@ -7,6 +7,7 @@ import {
   humanCategoryLabel,
   humanReasonLabel,
   humanStatusLabel,
+  resolveOpportunityConcept,
 } from '../../utils/humanLabels.ts';
 
 interface SupportOpportunitiesScreenProps {
@@ -57,6 +58,7 @@ export function SupportOpportunitiesScreen({
             const latestDecision = opp.decisionHistory.at(-1);
             const primaryReason = latestDecision?.reasons[0];
             const isOpen = expandedId === opp.id;
+            const conceptInfo = resolveOpportunityConcept(opp);
             const supportingSignals = opp.supportingSignalIds
               .map((id) => signalMap.get(id))
               .filter((s): s is NonNullable<typeof s> => Boolean(s));
@@ -82,6 +84,14 @@ export function SupportOpportunitiesScreen({
                       <span className="rounded-full bg-[#F7F5EF] px-2.5 py-0.5 text-[11px] font-medium text-[#4D6C65] border border-[#E4DFD3]">
                         {opp.isOptionalNudge ? 'Optional gentle nudge' : 'Requested reminder'}
                       </span>
+                      <span className="rounded-full bg-[#EBF2EC] px-2.5 py-0.5 text-[11px] font-medium text-[#254A42] border border-[#C6D8C9]">
+                        {conceptInfo.label}
+                      </span>
+                      {conceptInfo.silenceApplied && (
+                        <span className="rounded-full bg-[#F9EFE8] px-2.5 py-0.5 text-[11px] font-medium text-[#6B3B2B] border border-[#E8C9B5]">
+                          Intentional Silence
+                        </span>
+                      )}
                     </div>
                     <div className="text-xs text-[#4D6C65]">{relevantTime}</div>
                   </div>
@@ -136,6 +146,8 @@ export function SupportOpportunitiesScreen({
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 font-mono text-[11px] text-[#4D6C65]">
                         <div>Opportunity ID: {opp.id}</div>
                         <div>Category key: {opp.category}</div>
+                        <div>Support concept: {conceptInfo.label}</div>
+                        <div>Tagline: {conceptInfo.tagline}</div>
                         <div>Created (UTC): {opp.createdAt}</div>
                         <div>Expires (UTC): {opp.expiresAt}</div>
                         <div>Source events: {opp.supportingEventIds.join(', ') || 'Profile prefs'}</div>

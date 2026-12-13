@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Bell, ChevronDown, ChevronUp, Clock, HelpCircle, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { extractOpenThreads, normalizeThreadActivity } from '../../engine/openThread.ts';
 import type {
   FeedbackType,
   OpportunityCategory,
@@ -24,18 +25,21 @@ interface InboxScreenProps {
     opportunityId?: string,
     category?: OpportunityCategory,
   ) => void;
+  onReleaseThread?: (activityName: string, associatedGoal?: string) => void;
 }
 
 export function InboxScreen({
   simulation,
   onRespondNotification,
   onSubmitFeedback,
+  onReleaseThread,
 }: InboxScreenProps) {
   const [expandedWhyId, setExpandedWhyId] = useState<string | null>(null);
   const [expandedOptionsId, setExpandedOptionsId] = useState<string | null>(null);
   const [actionConfirm, setActionConfirm] = useState<string | null>(null);
 
   const tz = simulation.user.timezone;
+  const openThreads = extractOpenThreads(simulation);
 
   // Delivered notifications ONLY (never mix in scheduled or imported history)
   const delivered = [...simulation.notificationEvents]
@@ -118,9 +122,34 @@ export function InboxScreen({
               const isOptionsOpen = expandedOptionsId === notif.id;
               const isUnread = notif.outcome === 'delivered';
               const isPlayInvite = notif.category === 'little_moments';
+              const isOpenThread = notif.category === 'open_thread';
+              const isSmallWins = notif.category === 'small_wins';
               const playTargetHint =
                 linkedOpp?.activityHint ??
                 (notif.composedBody.toLowerCase().includes('memory') ? 'memory match' : 'tic-tac-toe');
+              const threadActivityName =
+                linkedOpp?.activityHint ?? linkedOpp?.associatedGoal ?? 'short reflection';
+              const matchedThread = isOpenThread
+                ? openThreads.find(
+                    (t) =>
+                      normalizeThreadActivity(t.activityName) ===
+                      normalizeThreadActivity(threadActivityName),
+                  ) ?? openThreads[0]
+                : undefined;
+              const openActionTarget = isPlayInvite
+                ? playTargetHint
+                : isSmallWins
+                  ? 'small win reflection'
+                  : linkedOpp?.activityHint ?? linkedOpp?.associatedGoal;
+              const openActionLabel = isPlayInvite
+                ? "Let's play"
+                : isOpenThread
+                  ? matchedThread && !matchedThread.canResumePartial
+                    ? 'Start again'
+                    : 'Continue'
+                  : isSmallWins
+                    ? 'Take a moment to reflect'
+                    : 'Open activity';
               const existingFeedback = simulation.feedbackEvents.filter(
                 (f) => f.opportunityId === notif.opportunityId,
               );
@@ -190,15 +219,31 @@ export function InboxScreen({
                             'open',
                             notif.id,
                             notif.opportunityId,
-                            isPlayInvite
-                              ? playTargetHint
-                              : linkedOpp?.activityHint ?? linkedOpp?.associatedGoal,
+                            openActionTarget,
                           )
                         }
                         className="rounded-xl bg-[#254A42] px-3.5 py-1.5 text-xs font-semibold text-[#F7F5EF] hover:bg-[#1B3832]"
                       >
-                        {isPlayInvite ? "Let's play" : 'Open activity'}
+                        {openActionLabel}
                       </button>
+
+                      {isOpenThread && onReleaseThread ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onReleaseThread(
+                              matchedThread?.activityName ?? threadActivityName,
+                              linkedOpp?.associatedGoal ?? undefined,
+                            );
+                            setActionConfirm(
+                              'Let go of this activity thread—future continuation reminders for it were cleared.',
+                            );
+                          }}
+                          className="rounded-xl border border-[#E8C9B5] bg-[#FBF2ED] px-3 py-1.5 text-xs font-medium text-[#6B3B2B] hover:bg-[#F9EFE8]"
+                        >
+                          Let this go
+                        </button>
+                      ) : null}
 
                       <button
                         type="button"

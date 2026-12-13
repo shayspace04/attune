@@ -16,7 +16,16 @@ export type OpportunityCategory =
   | 'goal_checkin'
   | 'gentle_exercise'
   | 'reflection_prompt'
-  | 'little_moments';
+  | 'little_moments'
+  | 'open_thread'
+  | 'small_wins';
+
+export type SupportConcept =
+  | 'unspoken_moment'
+  | 'little_moments'
+  | 'open_thread'
+  | 'small_wins'
+  | 'intentional_silence';
 
 export type LittleMomentGameKey = 'tic_tac_toe' | 'memory_match';
 
@@ -61,6 +70,8 @@ export type SignalType =
   | 'inactivity_duration'
   | 'completed_exercise'
   | 'unfinished_exercise'
+  | 'continue_thread_intent'
+  | 'reported_accomplishment'
   | 'notification_interaction'
   | 'recent_notification_frequency'
   | 'previous_activity_duration';
@@ -208,6 +219,7 @@ export type ActivityEventType =
   | 'exercise_started'
   | 'exercise_completed'
   | 'exercise_unfinished'
+  | 'thread_released'
   | 'goal_updated'
   | 'mood_checkin'
   | 'quiet_activity_used'
@@ -224,6 +236,8 @@ export interface ActivityEvent {
   durationMinutes?: number;
   /** Optional category linked for activity-completion cancellation */
   relatedCategory?: OpportunityCategory;
+  /** Preserved remaining countdown seconds when a timed activity is paused */
+  pausedRemainingSeconds?: number;
 }
 
 export type NotificationOutcome =

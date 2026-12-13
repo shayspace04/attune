@@ -75,6 +75,19 @@ function computeGoalAlignment(
   ) {
     return 0.95;
   }
+  if (opportunity.category === 'open_thread') {
+    return opportunity.associatedGoal &&
+      goals.some(
+        (g) =>
+          g.includes(opportunity.associatedGoal!.toLowerCase()) ||
+          opportunity.associatedGoal!.toLowerCase().includes(g),
+      )
+      ? 0.85
+      : 0.45;
+  }
+  if (opportunity.category === 'small_wins') {
+    return 0.85;
+  }
   if (opportunity.category === 'gentle_exercise' && state.preferences.preferredActivities.length > 0) {
     return 0.75;
   }

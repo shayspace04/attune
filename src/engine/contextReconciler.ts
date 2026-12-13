@@ -33,6 +33,8 @@ function stemWord(word: string): string {
   if (word.startsWith('breath')) return 'breath';
   if (word.startsWith('stretch')) return 'stretch';
   if (word.startsWith('reflect')) return 'reflect';
+  if (word.includes('small win') || word.includes('appreciat')) return 'small_wins';
+  if (word.includes('open thread') || word.includes('continu')) return 'open_thread';
   if (/tic|tac|\bxo\b/.test(word)) return 'tic-tac-toe';
   if (/memory|card\s*match/.test(word)) return 'memory match';
   if (isLittleMomentsTopic(word) || /\bgames?\b/.test(word)) return 'little_moments';
@@ -149,7 +151,9 @@ export function reconcileContextSignals(
           earlier.signalType === 'requested_reminder' ||
           earlier.signalType === 'preferred_activity' ||
           earlier.signalType === 'activity_interest' ||
-          earlier.signalType === 'user_goal';
+          earlier.signalType === 'user_goal' ||
+          earlier.signalType === 'continue_thread_intent' ||
+          earlier.signalType === 'reported_accomplishment';
 
         if (!isEarlierPositive) continue;
 

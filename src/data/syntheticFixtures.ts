@@ -281,3 +281,65 @@ export function createLittleMomentsDemoInput(anchorIso: string): {
     sharedEngagementTimestamps: [t1, t2, t3],
   };
 }
+
+/**
+ * Builds clean raw initial states and event anchors for Open Thread equal-inactivity
+ * comparison (Iris vs Dana) and Small Wins demo (Hannah), strictly without hardcoded decisions.
+ */
+export function createOpenThreadComparisonInputs(anchorIso: string): {
+  irisInitial: SimulationState;
+  danaInitial: SimulationState;
+  pausedAtIso: string;
+} {
+  const anchorMs = Date.parse(anchorIso);
+  const dayMs = 24 * 60 * 60 * 1000;
+  const created = new Date(anchorMs - 7 * dayMs).toISOString();
+  const pausedAtIso = new Date(anchorMs - 4 * dayMs).toISOString();
+
+  const iris = createCustomUserState({
+    id: 'syn_ot_iris',
+    displayName: 'Iris',
+    nowIso: created,
+    selectedGoals: ['evening reflection'],
+    preferredActivities: ['journaling'],
+    notificationConsent: true,
+  });
+  iris.user.isSyntheticFixture = true;
+  iris.preferences.preferredWindows = [{ startHour: 8, endHour: 22, label: 'Daytime & Evening' }];
+
+  const dana = createCustomUserState({
+    id: 'syn_ot_dana',
+    displayName: 'Dana',
+    nowIso: created,
+    selectedGoals: ['evening reflection'],
+    preferredActivities: ['journaling'],
+    notificationConsent: true,
+  });
+  dana.user.isSyntheticFixture = true;
+  dana.preferences.preferredWindows = [{ startHour: 8, endHour: 22, label: 'Daytime & Evening' }];
+
+  return { irisInitial: iris, danaInitial: dana, pausedAtIso };
+}
+
+export function createSmallWinsDemoInitial(anchorIso: string): {
+  initialState: SimulationState;
+  eventIso: string;
+} {
+  const anchorMs = Date.parse(anchorIso);
+  const dayMs = 24 * 60 * 60 * 1000;
+  const created = new Date(anchorMs - 4 * dayMs).toISOString();
+  const eventIso = new Date(anchorMs - 30 * 60 * 1000).toISOString();
+
+  const hannah = createCustomUserState({
+    id: 'syn_sw_hannah',
+    displayName: 'Hannah',
+    nowIso: created,
+    selectedGoals: ['stay calm'],
+    preferredActivities: ['journaling'],
+    notificationConsent: true,
+  });
+  hannah.user.isSyntheticFixture = true;
+  hannah.preferences.preferredWindows = [{ startHour: 8, endHour: 22, label: 'Daytime & Evening' }];
+
+  return { initialState: hannah, eventIso };
+}

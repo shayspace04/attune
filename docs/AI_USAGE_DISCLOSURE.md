@@ -22,9 +22,9 @@ When configured with server-side credentials (`LLM_API_KEY`, `LLM_BASE_URL`, `LL
 
 - **Model & Endpoint:** Live OpenAI-compatible semantic extraction (`openai/gpt-oss-120b` via Groq endpoint) exposed behind serverless/Vite middleware `POST /api/extract-context`.
 - **Capabilities exercised:**
-  - Extracting structured context (`requested_reminder`, `preferred_activity`, `schedule_conflict`, `request_for_space`, `stop_reminders`, `ambiguous_or_hypothetical`, `safety_sensitive_context`) from explicitly submitted synthetic messages.
+  - Extracting structured context (`requested_reminder`, `preferred_activity`, `schedule_conflict`, `request_for_space`, `stop_reminders`, `continue_thread_intent`, `reported_accomplishment`, `ambiguous_or_hypothetical`, `safety_sensitive_context`) from explicitly submitted synthetic messages.
   - Verbatim text evidence grounding (`supportingTextEvidence`) verified against submitted strings before acceptance.
-  - Distinguishing tentative interest, past discontinued habits, schedule conflicts, negation, and context supersession across turns.
+  - Distinguishing tentative interest, past discontinued habits, schedule conflicts, negation, mixed emotion, routine completions vs. grounded accomplishments, and context supersession across turns.
 - **Strict containment:** The LLM returns *structured observations and uncertainty heuristics only*; it **cannot schedule or authorize a notification**, access unsent composer drafts, or bypass consent, safety exclusions, quiet hours, or attention budgets. When credentials are missing or the provider errors/times out, ATTUNE falls back transparently to a labeled local pattern baseline or abstains.
 
 ---
@@ -34,7 +34,8 @@ When configured with server-side credentials (`LLM_API_KEY`, `LLM_BASE_URL`, `LL
 All delivery authority lives in deterministic, unit-tested TypeScript functions:
 
 - **Deterministic Game Logic (`littleMomentsGames.ts`):** Pure TypeScript rules for Tic-Tac-Toe (`chooseDeterministicBotMove`, win/draw detection) and Fisher-Yates Memory Match card shuffling with zero rigged outcomes, zero streaks, and zero forced timers.
-- **Consent & Safety Enforcement** (`consentGovernor.ts`): Opt-in check, device notification check, explicit pause / request-for-space suppression, disabled category blocking (including independent `little_moments` opt-out), safety-sensitive exclusion from optional nudges.
+- **Deterministic Open Thread & Local Small Wins (`openThread.ts`, `SmallWinsPanel.tsx`):** Pure chronological unfinished-activity derivation (`exercise_unfinished` / `thread_released` / `exercise_completed`), honest partial-vs-restart explanations, and strictly transient local note handling (`Finish without writing`).
+- **Consent & Safety Enforcement** (`consentGovernor.ts`): Opt-in check, device notification check, explicit pause / request-for-space suppression, disabled category blocking (including independent `little_moments`, `open_thread`, and `small_wins` opt-outs while keeping Intentional Silence permanent), safety-sensitive exclusion from optional nudges.
 - **Opportunity Lifecycle** (`opportunityDetector.ts`, `scheduler.ts`): Creation of bounded, expiring opportunities; deduplication; multi-opportunity prioritization.
 - **Attention Budget** (`attentionBudget.ts`): Per-day cap (1 optional), 7-day rolling cap (3 optional), 24h cooldown, automatic tightening after repeated dismissals.
 - **Pre-Delivery Revalidation** (`deliveryRevalidator.ts`): Cancels reminders when matching activities are completed before delivery or consent is withdrawn; defers during quiet hours; expires stale items.

@@ -21,6 +21,8 @@ export const ALLOWED_SEMANTIC_SIGNAL_TYPES: readonly SignalType[] = [
   'stop_reminders',
   'activity_discontinued',
   'completed_exercise',
+  'continue_thread_intent',
+  'reported_accomplishment',
   'safety_sensitive_context',
   'ambiguous_or_hypothetical',
   'direct_feedback',
@@ -96,6 +98,10 @@ export function mapSignalTypeToSuggestedCategory(
       return signal.associatedActivityOrGoal?.startsWith('feeling_tag:')
         ? 'reflection_prompt'
         : null;
+    case 'continue_thread_intent':
+      return 'open_thread';
+    case 'reported_accomplishment':
+      return 'small_wins';
     default:
       return null;
   }

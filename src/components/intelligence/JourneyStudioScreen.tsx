@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Clock, Pause, Play, RotateCcw, SkipForward, Sparkles, UserPlus } from 'lucide-react';
 import { SCENARIO_LIBRARY } from '../../data/scenarioLibrary.ts';
-import type { PlaybackState, RequestStatus } from '../../store/useAttuneStore.ts';
+import type { MomentPresetId, PlaybackState, RequestStatus } from '../../store/useAttuneStore.ts';
 import type { SimulationState } from '../../types/models.ts';
 import { formatLocalDateTime, humanExtractionModeLabel } from '../../utils/humanLabels.ts';
 
@@ -13,6 +13,7 @@ interface JourneyStudioScreenProps {
   requestStatus: RequestStatus;
   onLoadScenario: (scenarioId: string, replayAll?: boolean, mode?: 'my_space' | 'behind_nudge') => void;
   onLoadLittleMomentsDemo?: () => void;
+  onLoadMomentPreset?: (preset: MomentPresetId, nextMode?: 'my_space' | 'behind_nudge') => void;
   onResetPlayback: () => void;
   onStepNext: () => void;
   onTogglePlayback: () => void;
@@ -41,6 +42,7 @@ export function JourneyStudioScreen({
   requestStatus,
   onLoadScenario,
   onLoadLittleMomentsDemo,
+  onLoadMomentPreset,
   onResetPlayback,
   onStepNext,
   onTogglePlayback,
@@ -141,6 +143,62 @@ export function JourneyStudioScreen({
           </button>
         </div>
       </section>
+
+      {onLoadMomentPreset && (
+        <section
+          aria-label="Explore the Five Moments"
+          className="rounded-3xl border border-[#E4DFD3] bg-[#FCFBF8] p-4 sm:p-5 space-y-2.5 shadow-xs"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-[#254A42]">
+                Explore the Five Moments (Unified Engine)
+              </h3>
+              <p className="text-xs text-[#4D6C65]">
+                Jump directly into each support concept routed through the same decision engine and attention budget.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => onLoadMomentPreset('unspoken', 'my_space')}
+              className="rounded-xl border border-[#D4CEC0] bg-white px-3 py-1.5 font-medium text-[#254A42] hover:bg-[#EBF2EC]"
+            >
+              1. The Unspoken Moment
+            </button>
+            <button
+              type="button"
+              onClick={() => onLoadMomentPreset('little_moments', 'my_space')}
+              className="rounded-xl border border-[#DCD8EC] bg-[#F3F1FA] px-3 py-1.5 font-medium text-[#254A42] hover:bg-[#EAE6F6]"
+            >
+              2. Little Moments (Theo)
+            </button>
+            <button
+              type="button"
+              onClick={() => onLoadMomentPreset('open_thread', 'my_space')}
+              className="rounded-xl border border-[#C6D8C9] bg-[#EBF2EC] px-3 py-1.5 font-medium text-[#254A42] hover:bg-[#DFECE2]"
+            >
+              3. The Open Thread (Iris)
+            </button>
+            <button
+              type="button"
+              onClick={() => onLoadMomentPreset('small_wins', 'my_space')}
+              className="rounded-xl border border-[#E8C9B5] bg-[#F9EFE8] px-3 py-1.5 font-medium text-[#6B3B2B] hover:bg-[#F4E3D7]"
+            >
+              4. Small Wins (Hannah)
+            </button>
+            <button
+              type="button"
+              onClick={() => onLoadMomentPreset('intentional_silence', 'behind_nudge')}
+              className="rounded-xl border border-[#D4CEC0] bg-[#F7F5EF] px-3 py-1.5 font-medium text-[#4D6C65] hover:bg-[#EFECE5]"
+            >
+              5. Intentional Silence (Maya)
+            </button>
+          </div>
+        </section>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Seeded People Cards */}

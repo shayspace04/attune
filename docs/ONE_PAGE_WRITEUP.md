@@ -7,10 +7,15 @@
 ## 1. What ATTUNE Solves
 Most re-engagement engines treat silence as a churn risk to ping aggressively. In mental wellbeing, **inactivity is ambiguous**: a user may feel steadier, be traveling, prefer evenings over mornings, or simply want space. ATTUNE asks one central question before interrupting: ***"Does this moment deserve an interruption?"*** — treating **intentional silence** as an explicit, successful product outcome.
 
-## 2. What Was Built
-ATTUNE is a working React + TypeScript full-stack prototype with two synchronized modes over a single event-sourced engine:
-- **`My Space` (Consumer Experience):** Guided unchecked-consent onboarding, warm `Home`, natural `Talk` with zero-surveillance low-pressure alternatives (**The Unspoken Moment**), timed interactive self-care `Activities`, a simulated `Inbox`, and granular autonomy settings (`You`).
-- **`Behind the Nudge` (Product & Governance Intelligence):** Scenario replay (`Journey Studio`), visual opportunity lifecycles (`Support Opportunities`), explainable policy trace + Lock-Screen Preview (`Decisions`), and runtime-computed metrics + strategy comparisons (`Insights`).
+## 2. What Was Built — Unified Five Moments Architecture
+ATTUNE is a working React + TypeScript full-stack prototype with two synchronized modes over a **single event-sourced engine**:
+- **`My Space` (Consumer Experience):** Guided unchecked-consent onboarding, warm `Home`, natural `Talk`, interactive `Activities`, simulated `Inbox`, and granular autonomy settings (`You`). Supports **five distinct support concepts**:
+  1. **The Unspoken Moment** (*Support without the pressure to explain*): zero-typing low-pressure choices while unsent text stays strictly transient.
+  2. **Little Moments** (*Interaction without the pressure to reflect*): optional **Tic-Tac-Toe** and **Memory Match** play breaks, governed under independent category controls without claiming to treat loneliness or measure wellbeing via duration.
+  3. **The Open Thread** (*Continuity without the pressure to start over*): resumes unfinished activities with preserved countdown progress (or clear restart explanations) or lets the user click **`Let this go`** to clear the thread and cancel related reminders.
+  4. **Small Wins** (*Appreciation without the pressure to achieve more*): responds only to grounded user-reported progress (distinct from routine completions; guarded against negation and mixed distress) with local-only optional reflection (`Finish without writing`) and lock-screen-safe copy.
+  5. **Intentional Silence** (*Support without the pressure to respond*): cross-cutting governance outcome withholding optional nudges during consent gaps, pauses, quiet hours, fatigue cooldowns, superseded threads, or budget competition.
+- **`Behind the Nudge` (Product & Governance Intelligence):** Scenario replay & Five Moments quick-launch (`Journey Studio`), visual opportunity lifecycles with support-format tags (`Support Opportunities`), explainable policy trace + Lock-Screen Preview (`Decisions`), and runtime-computed metrics + comparisons (`Insights`).
 - **Two-Layer Intelligence:** Live LLM extraction (`openai/gpt-oss-120b` behind server-side `/api/extract-context`, with transparent local fallback) translates explicitly submitted chat into evidence-grounded context; **deterministic policy logic** owns all consent, safety, budget, scheduling, and delivery decisions.
 
 ## 3. Signals, Content, Timing & Intrusiveness Prevention
@@ -20,11 +25,12 @@ ATTUNE is a working React + TypeScript full-stack prototype with two synchronize
 - **Intrusiveness Prevention:** Deduplicates overlapping opportunities, tightens cooldowns/caps (`48h` / `2/wk`) after repeated dismissals, abstains on ambiguity/contradictions, and excludes safety-sensitive context from ordinary engagement nudges.
 
 ## 4. Daily User vs. Quiet User Personalisation
-Controlled tests and the live **Daily vs. Quiet User Comparison** prove that **identical inactivity periods never trigger identical nudges**:
+Controlled tests and the live comparisons in `Insights` prove that **identical inactivity periods never trigger identical nudges**:
 - **Consistent Daily User (`Mira`):** Opted in cleanly with helpful evening check-ins → eligible check-in delivers inside her evening window unless she finishes reflection first.
-- **Previously Active, Now Quiet (`Noah`, busy travel):** Inactivity does not imply distress → respects his morning preference with a light optional activity invitation (or pauses immediately if he asks for space).
-- **Quiet + Request for Space (`Maya`):** Space signal supersedes past engagement → all optional nudges suppressed immediately (`Chose not to send`).
+- **Previously Active, Now Quiet (`Noah`, 6d travel):** Inactivity does not imply distress → respects his morning preference with a light optional activity invitation (or pauses immediately if he asks for space).
+- **Quiet + Request for Space (`Maya`, 6d):** Space signal supersedes past engagement → all optional nudges receive **Intentional Silence** (`Chose not to send`).
 - **Notification Fatigue (`Priya`):** Repeated dismissals + `not_helpful` feedback tighten frequency caps and withhold further reminders.
+- **Open Thread Equal 4d Inactivity (`Iris` vs `Dana`):** Both paused `Short reflection` 4 days ago, yet Iris keeps her goal active (`Pick up where you left off?` with `1:55` saved), while Dana clicked **`Let this go`** (`Intentional Silence`). Same-cadence play preferences (`Theo` vs `Sam`, 5d) diverge similarly.
 
 ## 5. Measuring Helpfulness vs. Annoyance & Experimentation Plan
 Insights avoids vanity open rates and separates four measurement groups (with exact denominators and `"Insufficient data"` guards):

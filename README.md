@@ -47,16 +47,25 @@ The prototype connects two live views over one authoritative state:
 | :---: | :---: | :---: | :---: |
 | ![Decisions](docs/screenshots/decisions.png) | ![Insights](docs/screenshots/insights_comparison.png) | ![Mobile](docs/screenshots/mobile_home.png) | ![Little Moments](docs/screenshots/little_moments.png) |
 
+| The Open Thread | Small Wins | Five Moments Insights | Five Moments Mobile (390×844) |
+| :---: | :---: | :---: | :---: |
+| ![Open Thread](docs/screenshots/five_moments_open_thread.png) | ![Small Wins](docs/screenshots/five_moments_small_wins.png) | ![Five Moments Insights](docs/screenshots/five_moments_insights.png) | ![Five Moments Mobile](docs/screenshots/five_moments_mobile.png) |
+
 ---
 
-## Core Product Differentiators
+## Core Product Differentiators — Five Moments of Support (Single Unified Engine)
 
-- **Signals from Chat AND Engagement:** Combines explicitly stated goals, reminder requests, schedule changes, space requests, and feedback with session frequency, completed or unfinished activities, and notification dismissals—without ever equating inactivity with distress.
-- **Support Opportunity Lifecycle:** Potential nudges are tracked cleanly (`DETECTED → SCHEDULED / DEFERRED / SUPPRESSED / CANCELLED / EXPIRED / DELIVERED`) and revalidated right before delivery (e.g., completing reflection early cancels that evening's pending reminder automatically).
-- **Attention Budget & Intentional Silence:** Default prototype limits (`1 optional/day`, `3 optional/7 days`, `24h cooldown`, tightened to `48h` / `2 per week` after dismissals) prevent repetition. Choosing *not* to interrupt is surfaced as a successful system outcome.
-- **The Unspoken Moment:** Users do not need to type to receive support. Permanently available low-pressure options (`I don't know what to say`, `Choose how I'm feeling`, `Take a quiet moment`, `Try a short activity`, `Continue later`) work with zero typing. **Unsent drafts remain strictly transient in browser state—never read, logged, stored, or sent over network.**
-- **Little Moments *(Optional Interactive Play Nudges)*:** *"Sometimes, support doesn't need a conversation."* Users who explicitly prefer light-hearted or non-conversational breaks can play **Tic-Tac-Toe** (deterministic opponent) or **Memory Match** (6 calm pairs) anytime in `Activities`, or receive optional invitations (`"Fancy a quick round of tic-tac-toe?"`) via the exact same consent, budget, completion-cancellation, and category opt-out pipeline—never inferring loneliness or treating play duration as clinical improvement.
-- **Lock-Screen Privacy:** Notification templates never quote raw private conversation snippets, diagnose mental health, infer loneliness, or rely on streaks/guilt.
+Every moment routes through the **exact same consent, safety, attention-budget (`1 optional/day`, `3 optional/7 days`, `24h` cooldown), and pre-delivery revalidation engine**:
+
+1. **The Unspoken Moment** *(Support without the pressure to explain)*: Permanently available zero-typing alternatives (`I don't know what to say`, `Choose how I'm feeling`, `Take a quiet moment`, `Try a short activity`, `Continue later`). **Unsent drafts remain strictly transient in browser state—never read, logged, stored, or sent over network.**
+2. **Little Moments** *(Interaction without the pressure to reflect)*: Users who explicitly prefer light-hearted or non-conversational breaks can play **Tic-Tac-Toe** (deterministic opponent) or **Memory Match** (6 calm pairs) anytime in `Activities`, or receive optional invitations (`"Fancy a quick round of tic-tac-toe?"`) via independent `Little Moments` controls—never inferring loneliness or treating play duration as clinical improvement.
+3. **The Open Thread** *(Continuity without the pressure to start over)*: Preserves unfinished activity timer progress (`Continue`) or explains cleanly when restarting from scratch (`Start again`), supports **Let this go** (`ACTIVITY_THREAD_RELEASED`) to clear the item and cancel pending reminders, and differentiates equal 4-day inactivity (`Iris` vs `Dana`) without guilt copy (`"We miss you"` / `"You're falling behind"` are explicitly blocked).
+4. **Small Wins** *(Appreciation without the pressure to achieve more)*: Triggers optional appreciation prompts only from grounded user-reported progress (distinct from routine activity completions, with negation and mixed-distress guards). Lock-screen copy (`"A moment to appreciate yourself."`) never exposes specific private accomplishments, and optional reflection notes stay strictly local in `Finish without writing`.
+5. **Intentional Silence** *(Support without the pressure to respond)*: Cross-cutting governance outcome (not a toggleable category) surfaced in `Behind the Nudge` and `Insights` whenever consent is absent, space is requested, fatigue caps trigger, preferences supersede, or opportunities compete.
+
+Additional system guarantees:
+- **Signals from Chat AND Engagement:** Combines explicitly stated goals, reminder requests, schedule changes, space requests, accomplishment reports, and feedback with session cadence, completed/unfinished activities, and notification dismissals—never equating inactivity with distress.
+- **Lock-Screen Privacy:** Notification templates never quote raw private conversation snippets, diagnose mental health, infer loneliness, or rely on streaks or pressure.
 
 ---
 
@@ -67,9 +76,10 @@ Inside **`Behind the Nudge → Insights`**, ATTUNE evaluates four fictional prof
 | Persona | Engagement Pattern | Runtime Context & Preferences | Resulting Decision |
 |---|---|---|---|
 | **Mira** *(Consistent daily)* | Regular evening reflections, positive feedback | Active goal + evening window | **Delivers** gentle reflection check-in inside her evening window |
-| **Noah** *(Gone quiet 6d)* | Previously regular, quiet 6d during travel | Morning preference, no space request | **Offers** light optional breathing activity (zero distress assumed) |
-| **Maya** *(Quiet 6d + space)* | Completed activity earlier, paused optional | Explicitly asked for space this week | **Chose not to send** (`You asked for some quiet space`) |
-| **Priya** *(Notification fatigue)* | Dismissed prior nudges, `not helpful` feedback | Tightened cooldown & 7-day cap | **Chose not to send** (`Weekly gentle-reminder limit reached`) |
+| **Noah** *(Quiet 6d)* | Previously regular, quiet 6d during travel | Morning preference, no space request | **Offers** light optional breathing activity (zero distress assumed) |
+| **Maya** *(Quiet 6d + space)* | Completed activity earlier, paused optional | Explicitly asked for space this week | **Intentional Silence** (`You asked for some quiet space`) |
+| **Priya** *(Notification fatigue)* | Dismissed prior nudges, `not helpful` feedback | Tightened cooldown & 7-day cap | **Intentional Silence** (`Weekly gentle-reminder limit reached`) |
+| **Iris** vs **Dana** *(Equal 4d pause)* | Both paused `Short reflection` 4d ago | Iris kept goal active; Dana clicked `Let this go` | **Iris:** `"Pick up where you left off?"` • **Dana:** **Intentional Silence** |
 
 ---
 

@@ -23,6 +23,7 @@ test.describe('ATTUNE Product Redesign — Full Walkthrough, Live Intelligence &
   test('Primary 23-step demonstration journey, onboarding, live semantic flow, activity cancellation & privacy boundary', async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     const extractionRequests: string[] = [];
     page.on('request', (req) => {
       if (req.url().includes('/api/extract-context')) {
@@ -75,7 +76,7 @@ test.describe('ATTUNE Product Redesign — Full Walkthrough, Live Intelligence &
 
     await expect(page.getByText('Could you remind me to journal tomorrow evening?').last()).toBeVisible();
     // Wait until semantic request finishes loading
-    await expect(page.getByRole('button', { name: /Sending/i })).toBeHidden({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: /Sending/i })).toBeHidden({ timeout: 20000 });
     await page.screenshot({ path: `${SCREENSHOT_DIR}/redesign_04_talk.png`, fullPage: true });
 
     // Switch to Behind the Nudge -> Support Opportunities -> inspect opportunity & expandable technical details
@@ -152,7 +153,7 @@ test.describe('ATTUNE Product Redesign — Full Walkthrough, Live Intelligence &
     await page.getByRole('navigation', { name: 'My Space navigation' }).getByRole('button', { name: 'Talk' }).click();
     await composer.fill('Please remind me to journal tomorrow evening.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await expect(page.getByRole('button', { name: /Sending/i })).toBeHidden({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: /Sending/i })).toBeHidden({ timeout: 20000 });
 
     await page.getByRole('navigation', { name: 'My Space navigation' }).getByRole('button', { name: 'Activities' }).click();
     await page.getByRole('button', { name: 'Start Short reflection' }).click();
@@ -255,7 +256,7 @@ test.describe('ATTUNE Product Redesign — Full Walkthrough, Live Intelligence &
     await page.getByLabel(/Synthetic data only:/i).check();
     await composer.fill('Could you remind me to journal tomorrow evening?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await expect(page.getByRole('button', { name: /Sending/i })).toBeHidden({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: /Sending/i })).toBeHidden({ timeout: 20000 });
 
     // Withdraw consent in You -> pending reminder cancelled immediately
     await page.getByRole('navigation', { name: 'My Space navigation' }).getByRole('button', { name: 'You' }).click();
@@ -378,7 +379,7 @@ test.describe('ATTUNE Product Redesign — Full Walkthrough, Live Intelligence &
     await page.getByLabel(/Synthetic data only:/i).check();
     await composer.fill('Could you remind me to try stretch breathing tomorrow morning?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await expect(page.getByRole('button', { name: /Sending/i })).toBeHidden({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: /Sending/i })).toBeHidden({ timeout: 20000 });
 
     await page.getByRole('button', { name: 'Try a short activity' }).click();
     await expect(page.getByRole('heading', { name: 'Activities' })).toBeVisible();
@@ -483,7 +484,7 @@ test.describe('ATTUNE Product Redesign — Full Walkthrough, Live Intelligence &
     await composer.focus();
     await composer.fill('Maybe I will try journaling sometime.');
     await composer.press('Enter');
-    await expect(page.getByRole('button', { name: /Sending/i })).toBeHidden({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: /Sending/i })).toBeHidden({ timeout: 20000 });
     await expect(page.getByRole('button', { name: 'Yes, set a reminder' })).toBeVisible();
     await page.screenshot({ path: `${SCREENSHOT_DIR}/redesign_20_tentative_confirmation.png`, fullPage: true });
 
@@ -559,6 +560,94 @@ test.describe('ATTUNE Product Redesign — Full Walkthrough, Live Intelligence &
     await expect(page.getByText('Little Moments Telemetry')).toBeVisible();
     await expect(page.getByText(/Same Engagement Pattern, Different Play Preferences/i)).toBeVisible();
     await page.screenshot({ path: `${SCREENSHOT_DIR}/redesign_23_little_moments_insights.png`, fullPage: true });
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Five Moments of Support: Open Thread resume & Let this go, Small Wins local reflection, Iris vs Dana & responsive viewports', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    const extractCalls: string[] = [];
+
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('request', (req) => {
+      if (req.url().includes('/api/extract-context')) {
+        extractCalls.push(req.postData() ?? '');
+      }
+    });
+
+    // Desktop 1280x900
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Explore a Demo Journey' }).click();
+
+    // 1. Open Thread (Iris) -> Home -> Inbox Continue -> preserves 01:55 countdown -> Let this go clears it
+    await page.getByRole('button', { name: /3\. The Open Thread \(Iris\)/i }).click();
+    await expect(page.getByText(/Pick up where you left off/i)).toBeVisible();
+    await checkNoHorizontalOverflow(page);
+
+    await page.getByRole('navigation', { name: 'My Space navigation' }).getByRole('button', { name: /Inbox/i }).click();
+    await expect(page.getByText(/Pick up where you left off\?/i)).toBeVisible();
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/five_moments_open_thread.png`, fullPage: true });
+
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(page.getByText(/Picked up from where you paused \(1:55 remaining\)/i)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Leave for now' }).click();
+    await expect(page.getByLabel('The Open Thread unfinished activities')).toBeVisible();
+    await page.getByLabel('The Open Thread unfinished activities').getByRole('button', { name: 'Let this go' }).click();
+    await expect(page.getByLabel('The Open Thread unfinished activities')).toHaveCount(0);
+
+    // 2. Small Wins (Hannah) -> Inbox lock-screen hides accomplishment detail -> SmallWinsPanel stays local
+    await page.getByRole('button', { name: 'Behind the Nudge', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Behind the Nudge navigation' }).getByRole('button', { name: 'Journey Studio' }).click();
+    await page.getByRole('button', { name: /4\. Small Wins \(Hannah\)/i }).click();
+
+    await page.getByRole('navigation', { name: 'My Space navigation' }).getByRole('button', { name: /Inbox/i }).click();
+    await expect(page.getByText(/A moment to appreciate yourself\./i)).toBeVisible();
+    await expect(page.getByText(/busy call/i)).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Take a moment to reflect' }).click();
+    await expect(page.getByLabel('Small Wins reflection activity')).toBeVisible();
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/five_moments_small_wins.png`, fullPage: true });
+
+    const beforeLocalNoteCalls = extractCalls.length;
+    await page.getByLabel(/Optional private appreciation note/i).fill('PRIVATE_LOCAL_ONLY_NOTE_8821');
+    expect(extractCalls.length).toBe(beforeLocalNoteCalls);
+
+    await page.getByRole('button', { name: 'Finish without writing' }).click();
+    await page.getByLabel('Small Wins reflection activity').getByRole('button', { name: 'Helpful', exact: true }).click();
+    await expect(page.getByText(/Noted \(Helpful\)\. Future Small Wins invitations will adapt\./i)).toBeVisible();
+
+    const localDump = await page.evaluate(() => JSON.stringify(window.localStorage));
+    expect(localDump).not.toContain('PRIVATE_LOCAL_ONLY_NOTE_8821');
+
+    // 3. Behind the Nudge -> Insights (Five Moments Telemetry + Iris vs Dana 4d equal inactivity)
+    await page.getByRole('button', { name: 'Behind the Nudge', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Behind the Nudge navigation' }).getByRole('button', { name: 'Insights' }).click();
+    await expect(page.getByText(/Five Moments Telemetry & Intentional Silence/i)).toBeVisible();
+    await expect(page.getByText(/Same 4-Day Inactivity, Different Continuity Decisions/i)).toBeVisible();
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/five_moments_insights.png`, fullPage: true });
+    await checkNoHorizontalOverflow(page);
+
+    // 4. Tablet 768x1024 & Mobile 390x844 checks (re-load Iris for rich mobile view)
+    await page.getByRole('navigation', { name: 'Behind the Nudge navigation' }).getByRole('button', { name: 'Journey Studio' }).click();
+    await page.getByRole('button', { name: /3\. The Open Thread \(Iris\)/i }).click();
+
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await checkNoHorizontalOverflow(page);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('navigation', { name: 'Mobile My Space navigation' }).getByRole('button', { name: /Activities/i }).click();
+    await expect(page.getByLabel('The Open Thread unfinished activities')).toBeVisible();
+    await checkNoHorizontalOverflow(page);
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/five_moments_mobile.png`, fullPage: false });
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);

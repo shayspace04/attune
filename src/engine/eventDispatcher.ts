@@ -61,6 +61,14 @@ export type SimulationActionEvent =
       activityName: string;
       associatedGoal?: string;
       durationMinutes?: number;
+      pausedRemainingSeconds?: number;
+    }
+  | {
+      type: 'ACTIVITY_THREAD_RELEASED';
+      id?: string;
+      timestamp: string;
+      activityName: string;
+      associatedGoal?: string;
     }
   | {
       type: 'CONSENT_UPDATED';
@@ -193,6 +201,21 @@ function applyEventWithoutEvaluation(
           activityName: event.activityName,
           associatedGoal: event.associatedGoal,
           durationMinutes: event.durationMinutes,
+          pausedRemainingSeconds: event.pausedRemainingSeconds,
+        }),
+        targetClockIso: event.timestamp,
+        revalidationOnly: false,
+      };
+    }
+    case 'ACTIVITY_THREAD_RELEASED': {
+      return {
+        nextState: recordActivityEvent(state, {
+          id: event.id ?? makeEventId('act_rel', event.timestamp, state.activityEvents.length),
+          userId: state.user.id,
+          type: 'thread_released',
+          timestamp: event.timestamp,
+          activityName: event.activityName,
+          associatedGoal: event.associatedGoal,
         }),
         targetClockIso: event.timestamp,
         revalidationOnly: false,

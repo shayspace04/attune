@@ -1,4 +1,5 @@
 import { ArrowRight, Bell, MessageCircle, Wind } from 'lucide-react';
+import { extractOpenThreads } from '../../engine/openThread.ts';
 import type { MySpaceTab } from '../../store/useAttuneStore.ts';
 import type { SimulationState } from '../../types/models.ts';
 import {
@@ -13,6 +14,7 @@ interface HomeScreenProps {
   clockIso: string;
   onNavigateTab: (tab: MySpaceTab) => void;
   onOpenActivity: (activityKey: string) => void;
+  onReleaseThread?: (activityName: string, associatedGoal?: string) => void;
 }
 
 const FEATURED_ACTIVITIES = [
@@ -44,9 +46,25 @@ export function HomeScreen({
   clockIso,
   onNavigateTab,
   onOpenActivity,
+  onReleaseThread,
 }: HomeScreenProps) {
   const tz = simulation.user.timezone;
   const greeting = getLocalGreeting(clockIso, tz, simulation.user.displayName);
+
+  const openThreads = extractOpenThreads(simulation);
+  const primaryThread = openThreads[0] ?? null;
+  const hasSmallWinsCard =
+    simulation.opportunities.some(
+      (o) =>
+        o.category === 'small_wins' &&
+        (o.status === 'DELIVERED' || o.status === 'SCHEDULED'),
+    ) ||
+    simulation.notificationEvents.some(
+      (n) =>
+        n.category === 'small_wins' &&
+        n.origin !== 'imported_history' &&
+        n.outcome === 'delivered',
+    );
 
   const upcomingScheduled = simulation.opportunities.filter(
     (o) => o.status === 'SCHEDULED',
@@ -145,6 +163,77 @@ export function HomeScreen({
           ))}
         </div>
       </section>
+
+      {/* Conditional Context-Only Cards: The Open Thread & Small Wins */}
+      {(primaryThread || hasSmallWinsCard) && (
+        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {primaryThread ? (
+            <div className="rounded-2xl border border-[#D8E2DC] bg-[#F7FAF8] p-5 space-y-3">
+              <div className="flex items-center justify-between text-xs text-[#4D6C65]">
+                <span className="font-medium text-[#254A42]">Pick up where you left off</span>
+                <span>The Open Thread</span>
+              </div>
+              <div className="space-y-1">
+                <div className="text-sm font-semibold capitalize text-[#254A42]">
+                  {primaryThread.activityName}
+                </div>
+                <p className="text-xs leading-relaxed text-[#4D6C65]">
+                  {primaryThread.restartExplanation ??
+                    (primaryThread.pausedRemainingSeconds
+                      ? `Paused with ${Math.floor(primaryThread.pausedRemainingSeconds / 60)}:${String(primaryThread.pausedRemainingSeconds % 60).padStart(2, '0')} remaining—resume anytime or let it go.`
+                      : 'Paused earlier—continue anytime or let it go.')}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenActivity(primaryThread.activityName)}
+                  className="rounded-xl bg-[#254A42] px-3.5 py-1.5 text-xs font-semibold text-[#F7F5EF] hover:bg-[#1B3832]"
+                >
+                  {primaryThread.canResumePartial ? 'Continue' : 'Start again'}
+                </button>
+                {onReleaseThread ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onReleaseThread(primaryThread.activityName, primaryThread.associatedGoal)
+                    }
+                    className="rounded-xl border border-[#E8C9B5] bg-white px-3 py-1.5 text-xs font-medium text-[#6B3B2B] hover:bg-[#F9EFE8]"
+                  >
+                    Let this go
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
+          {hasSmallWinsCard ? (
+            <div className="rounded-2xl border border-[#E8C9B5] bg-[#FBF6F1] p-5 space-y-3">
+              <div className="flex items-center justify-between text-xs text-[#6B3B2B]">
+                <span className="font-medium">Small Wins</span>
+                <span>Optional pause</span>
+              </div>
+              <div className="space-y-1">
+                <div className="text-sm font-semibold text-[#254A42]">
+                  A moment to appreciate yourself
+                </div>
+                <p className="text-xs leading-relaxed text-[#4D6C65]">
+                  Take a calm moment with an optional prompt—no writing or scorekeeping required.
+                </p>
+              </div>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => onOpenActivity('small win reflection')}
+                  className="rounded-xl bg-[#254A42] px-3.5 py-1.5 text-xs font-semibold text-[#F7F5EF] hover:bg-[#1B3832]"
+                >
+                  Take a moment to reflect
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </section>
+      )}
 
       {/* Upcoming Reminders & Recent Activity (Calm, zero scores/jargon) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

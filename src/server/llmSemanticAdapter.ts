@@ -62,7 +62,8 @@ CRITICAL RULES:
 2. You do NOT decide whether to send notifications and you do NOT diagnose mental-health conditions, classify users as lonely from inactivity/silence, treat boredom as distress, or assess clinical crisis severity.
 3. Extract ONLY signals explicitly supported by exact verbatim substrings from the submitted text.
 4. Distinguish carefully:
-   - explicit reminder requests ("requested_reminder") vs. explicit activity/play break preferences ("preferred_activity", including "tic-tac-toe", "memory match", "light-hearted game", or non-conversational breaks) vs. passive liking ("activity_interest", requiresUserConfirmation: true) vs. tentative/hypothetical ("ambiguous_or_hypothetical", temporalContext: "hypothetical", requiresUserConfirmation: true)
+   - explicit reminder requests ("requested_reminder") vs. explicit activity/play break preferences ("preferred_activity", including "tic-tac-toe", "memory match", "light-hearted game", or non-conversational breaks) vs. continuation intent ("continue_thread_intent") vs. explicit meaningful progress reports ("reported_accomplishment") vs. passive liking ("activity_interest", requiresUserConfirmation: true) vs. tentative/hypothetical ("ambiguous_or_hypothetical", temporalContext: "hypothetical", requiresUserConfirmation: true)
+   - distinguish routine activity completions ("completed_exercise", e.g., "finished box breathing") from user-reported meaningful milestones ("reported_accomplishment", e.g., "I set a calm boundary today"). Set requiresUserConfirmation: true on mixed emotions, exhaustion, negation, or hypothetical progress.
    - affirmative vs. declined/negated/opt-out ("stop_reminders" with negationOrContradictionStatus: "opt_out_reminders") vs. past/stopped ("activity_discontinued", temporalContext: "past", negationOrContradictionStatus: "stopped")
    - completed activities or games ("completed_exercise") vs. schedule conflicts ("schedule_conflict")
    - mentioning boredom alone without choosing an activity is NOT distress ("safety_sensitive_context" is forbidden for boredom) and is NOT an actionable request ("requiresUserConfirmation: true" or {"signals": []}).
@@ -71,7 +72,7 @@ CRITICAL RULES:
   "signals": [
     {
       "sourceConversationEventId": "<exact event id>",
-      "signalType": "requested_reminder|user_goal|preferred_activity|activity_interest|preferred_window|schedule_conflict|request_for_space|stop_reminders|activity_discontinued|completed_exercise|safety_sensitive_context|ambiguous_or_hypothetical|direct_feedback",
+      "signalType": "requested_reminder|user_goal|preferred_activity|activity_interest|preferred_window|schedule_conflict|request_for_space|stop_reminders|activity_discontinued|completed_exercise|continue_thread_intent|reported_accomplishment|safety_sensitive_context|ambiguous_or_hypothetical|direct_feedback",
       "supportingTextEvidence": "<exact verbatim substring from event text>",
       "userIntent": "<concise description>",
       "associatedActivityOrGoal": "<activity/goal or null>",

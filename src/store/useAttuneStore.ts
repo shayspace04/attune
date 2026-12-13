@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SCENARIO_LIBRARY } from '../data/scenarioLibrary.ts';
-import { createCustomUserState, createLittleMomentsDemoInput } from '../data/syntheticFixtures.ts';
+import {
+  createCustomUserState,
+  createLittleMomentsDemoInput,
+  createOpenThreadComparisonInputs,
+} from '../data/syntheticFixtures.ts';
 import { computeProductAnalytics } from '../engine/analyticsEngine.ts';
-import { buildLittleMomentsComparison } from '../engine/dailyQuietComparison.ts';
+import {
+  buildLittleMomentsComparison,
+  buildOpenThreadComparison,
+  buildSmallWinsDemoState,
+} from '../engine/dailyQuietComparison.ts';
 import {
   dispatchSimulationEvent,
   replayEventTimeline,
@@ -32,6 +40,13 @@ export type AppView = 'entry' | 'onboarding' | 'app';
 export type ProductMode = 'my_space' | 'behind_nudge';
 export type MySpaceTab = 'home' | 'talk' | 'activities' | 'inbox' | 'you';
 export type BehindTab = 'journey' | 'opportunities' | 'decisions' | 'insights';
+export type MomentPresetId =
+  | 'unspoken'
+  | 'little_moments'
+  | 'open_thread'
+  | 'open_thread_released'
+  | 'small_wins'
+  | 'intentional_silence';
 
 export interface PlaybackState {
   scenarioId: string | null;
@@ -175,6 +190,8 @@ function describeEventChange(event: SimulationActionEvent): string {
       return `Completed ${event.activityName}`;
     case 'ACTIVITY_ABANDONED':
       return `Stepped away from ${event.activityName}`;
+    case 'ACTIVITY_THREAD_RELEASED':
+      return `Let go of ${event.activityName}`;
     case 'CONSENT_UPDATED':
       return 'Updated your consent and permission settings';
     case 'PREFERENCE_UPDATED':
@@ -510,6 +527,129 @@ export function useAttuneStore() {
     [],
   );
 
+  const loadMomentPreset = useCallback(
+    (
+      preset:
+        | 'unspoken'
+        | 'little_moments'
+        | 'open_thread'
+        | 'open_thread_released'
+        | 'small_wins'
+        | 'intentional_silence',
+      nextMode: ProductMode = 'my_space',
+    ) => {
+      cachedRemoteExtractionRef.current = null;
+      const anchorIso = getRelativeAnchorIso();
+
+      if (preset === 'little_moments') {
+        loadLittleMomentsDemo('theo', nextMode);
+        return;
+      }
+
+      if (preset === 'intentional_silence') {
+        loadScenario('scenario_g_taking_a_break', true, nextMode);
+        return;
+      }
+
+      if (preset === 'open_thread' || preset === 'open_thread_released') {
+        const targetId = preset === 'open_thread' ? 'iris' : 'dana';
+        const profiles = buildOpenThreadComparison(anchorIso);
+        const chosen = profiles.find((p) => p.profileId === targetId) ?? profiles[0];
+        const inputs = createOpenThreadComparisonInputs(anchorIso);
+        const base = targetId === 'iris' ? inputs.irisInitial : inputs.danaInitial;
+
+        stateRef.current = chosen.runtimeState;
+        clockRef.current = anchorIso;
+        setSimulation(chosen.runtimeState);
+        setClockIso(anchorIso);
+        setActiveScenarioId(null);
+        setPlayback({
+          scenarioId: null,
+          baseState: base,
+          events: [],
+          cursorIndex: 0,
+          isPlaying: false,
+        });
+        setLastChangeSummary(`Loaded Open Thread demo for ${chosen.displayName}`);
+        setAppView('app');
+        setProductMode(nextMode);
+        if (nextMode === 'my_space') setMySpaceTab('home');
+        setPreferenceNotice(null);
+        setRequestStatus({ phase: 'idle', message: null, latencyMs: null });
+        return;
+      }
+
+      if (preset === 'small_wins') {
+        const demo = buildSmallWinsDemoState(anchorIso);
+        stateRef.current = demo.runtimeState;
+        clockRef.current = anchorIso;
+        setSimulation(demo.runtimeState);
+        setClockIso(anchorIso);
+        setActiveScenarioId(null);
+        setPlayback({
+          scenarioId: null,
+          baseState: demo.initialState,
+          events: [],
+          cursorIndex: 0,
+          isPlaying: false,
+        });
+        setLastChangeSummary('Loaded Small Wins demo for Hannah');
+        setAppView('app');
+        setProductMode(nextMode);
+        if (nextMode === 'my_space') setMySpaceTab('home');
+        setPreferenceNotice(null);
+        setRequestStatus({ phase: 'idle', message: null, latencyMs: null });
+        return;
+      }
+
+      // Unspoken Moment preset: Nadia with feeling + quiet pause without push pressure
+      const created = addHoursIso(anchorIso, -48);
+      const base = createCustomUserState({
+        id: 'syn_um_nadia',
+        displayName: 'Nadia',
+        nowIso: created,
+        selectedGoals: ['stay calm'],
+        preferredActivities: [],
+        notificationConsent: true,
+      });
+      base.user.isSyntheticFixture = true;
+      const replayed = replayEventTimeline(base, [
+        {
+          type: 'CONVERSATION_SUBMITTED',
+          timestamp: addHoursIso(anchorIso, -1),
+          text: 'Selected feeling check-in: Calm',
+          selectedActionChip: 'choose_feeling',
+          selectedFeelingTag: 'calm',
+        },
+        {
+          type: 'CONVERSATION_SUBMITTED',
+          timestamp: addHoursIso(anchorIso, -0.5),
+          text: 'Selected quiet pause',
+          selectedActionChip: 'take_a_moment',
+        },
+      ]);
+      stateRef.current = replayed.state;
+      clockRef.current = anchorIso;
+      setSimulation(replayed.state);
+      setClockIso(anchorIso);
+      setActiveScenarioId(null);
+      setPlayback({
+        scenarioId: null,
+        baseState: base,
+        events: [],
+        cursorIndex: 0,
+        isPlaying: false,
+      });
+      setLastChangeSummary('Loaded Unspoken Moment demo for Nadia');
+      setAppView('app');
+      setProductMode(nextMode);
+      if (nextMode === 'my_space') setMySpaceTab('talk');
+      setPreferenceNotice(null);
+      setRequestStatus({ phase: 'idle', message: null, latencyMs: null });
+    },
+    [loadLittleMomentsDemo, loadScenario],
+  );
+
   const resetPlayback = useCallback(() => {
     if (playback.scenarioId) {
       loadScenario(playback.scenarioId, false);
@@ -636,6 +776,7 @@ export function useAttuneStore() {
       associatedGoal?: string,
       relatedCategory?: OpportunityCategory,
       durationMinutes?: number,
+      pausedRemainingSeconds?: number,
     ) => {
       const ts = nextActionTimestamp();
       if (type === 'exercise_completed' || type === 'quiet_activity_used') {
@@ -654,6 +795,14 @@ export function useAttuneStore() {
           activityName,
           associatedGoal,
           durationMinutes,
+          pausedRemainingSeconds,
+        });
+      } else if (type === 'thread_released') {
+        void dispatchEvent({
+          type: 'ACTIVITY_THREAD_RELEASED',
+          timestamp: ts,
+          activityName,
+          associatedGoal,
         });
       } else if (type === 'exercise_started') {
         void dispatchEvent({
@@ -670,6 +819,20 @@ export function useAttuneStore() {
           selectedActionChip: type === 'took_a_moment' ? 'take_a_moment' : 'continue_later',
         });
       }
+    },
+    [dispatchEvent, nextActionTimestamp],
+  );
+
+  const releaseThread = useCallback(
+    (activityName: string, associatedGoal?: string) => {
+      const ts = nextActionTimestamp();
+      void dispatchEvent({
+        type: 'ACTIVITY_THREAD_RELEASED',
+        timestamp: ts,
+        activityName,
+        associatedGoal,
+      });
+      setPreferenceNotice(`Let go of ${activityName}—no follow-up continuation reminders will arrive.`);
     },
     [dispatchEvent, nextActionTimestamp],
   );
@@ -806,6 +969,7 @@ export function useAttuneStore() {
     strategyComparison,
     loadScenario,
     loadLittleMomentsDemo,
+    loadMomentPreset,
     completeOnboarding,
     createNewUserInstant,
     resetPlayback,
@@ -816,6 +980,7 @@ export function useAttuneStore() {
     setCustomClockIso,
     submitMessage,
     logActivity,
+    releaseThread,
     respondToNotification,
     submitFeedback,
     updateConsent,
