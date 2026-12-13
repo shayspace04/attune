@@ -43,7 +43,8 @@ function checkRateLimit(clientKey: string, nowMs: number): boolean {
  * Public-deployment protections:
  * - Method check (POST only)
  * - Request size cap (16 KB)
- * - Sliding-window rate limit per client key
+ * - Per-instance sliding-window rate limit (NOTE: in-memory Map bounds a single warm
+ *   serverless container only; distributed multi-instance deployments require shared store)
  * - Privacy boundary validation (rejects unsent/protected fields)
  * - Never logs raw user message content or server credentials
  */

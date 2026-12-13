@@ -30,7 +30,18 @@
 
 ---
 
-## 4. Validation Scope & Honesty Policy
+## 4. Serverless Security & Rate-Limiting Scope
+
+- `api/extract-context.ts` enforces:
+  - `POST`-only requests (`405` otherwise),
+  - `16 KB` maximum request payload (`413`),
+  - `2000` character per-message limit (`INPUT_TOO_LONG` abstention),
+  - `12s` provider HTTP timeout (`AbortController`),
+  - Zero logging of raw submitted user text or API credentials,
+  - Synthetic-data-only warning banner in the UI before submission.
+- **Important serverless limitation:** The rate limiter in `api/extract-context.ts` (`30 req/min` sliding window per client key) uses an **in-memory `Map`**, which bounds abuse within a single warm Node/serverless instance only and **does not enforce a global distributed rate limit** across horizontally scaled serverless instances. Production public deployment would require an external store (e.g., Upstash Redis / Vercel KV / API gateway WAF).
+
+## 5. Validation Scope & Honesty Policy
 
 - Automated tests in `tests/semanticAndReconciliation.test.ts` use **mocked `fetch` responses** to verify adapter failure modes, schema validation, and grounding deterministically without spending paid API credits.
 - Mocked tests verify adapter logic and validation gates; they do **not** constitute proof of live third-party LLM accuracy unless live credentials are separately configured and tested.

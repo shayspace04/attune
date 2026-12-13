@@ -64,7 +64,11 @@ export function ExperienceWorkspace({
 
   const extraction = simulation.lastCycleSummary?.extractionResult;
   const activeNotifs = [...simulation.notificationEvents]
-    .filter((n) => n.outcome !== 'cancelled_before_delivery')
+    .filter(
+      (n) =>
+        n.origin !== 'imported_history' &&
+        n.outcome !== 'cancelled_before_delivery',
+    )
     .reverse();
 
   const latestNotif = activeNotifs[0] ?? null;

@@ -55,7 +55,18 @@ export function processFeedback(
   state: SimulationState,
   feedback: FeedbackEvent,
 ): SimulationState {
-  const nextFeedbackEvents = [...state.feedbackEvents, feedback];
+  // Prevent double-counting identical feedback on the exact same opportunity
+  const alreadyRecordedForOpportunity =
+    feedback.opportunityId !== undefined &&
+    state.feedbackEvents.some(
+      (existing) =>
+        existing.opportunityId === feedback.opportunityId &&
+        existing.type === feedback.type,
+    );
+
+  const nextFeedbackEvents = alreadyRecordedForOpportunity
+    ? state.feedbackEvents
+    : [...state.feedbackEvents, feedback];
   let nextPreferences = { ...state.preferences };
   let nextConsent = { ...state.consent };
   let nextNotificationEvents = [...state.notificationEvents];

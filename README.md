@@ -32,6 +32,7 @@ npm run dev         # Start local Phase 3 app + /api/extract-context dev middlew
 
 - [Product Brief](docs/PRODUCT_BRIEF.md)
 - [Product Requirements](docs/PRODUCT_REQUIREMENTS.md)
+- [Product Decisions & Analytics Guide](docs/PRODUCT_DECISIONS_GUIDE.md)
 - [System Architecture](docs/ARCHITECTURE.md)
 - [Semantic Intelligence](docs/SEMANTIC_INTELLIGENCE.md)
 - [AI Usage & Validation](docs/AI_USAGE_AND_VALIDATION.md)

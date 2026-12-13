@@ -73,6 +73,7 @@ export function JourneyStudioWorkspace({
   const [newTimezone, setNewTimezone] = useState('America/New_York');
   const [customIsoInput, setCustomIsoInput] = useState(clockIso.slice(0, 16));
   const [competingGoal, setCompetingGoal] = useState('calm breathing');
+  const [showGuide, setShowGuide] = useState(true);
 
   const localParts = getZonedDateParts(clockIso, simulation.user.timezone);
   const formattedLocal = `${localParts.year}-${String(localParts.month).padStart(2, '0')}-${String(localParts.day).padStart(2, '0')} ${String(localParts.hour).padStart(2, '0')}:${String(localParts.minute).padStart(2, '0')} (${simulation.user.timezone})`;
@@ -98,6 +99,13 @@ export function JourneyStudioWorkspace({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={() => setShowGuide((v) => !v)}
+              className="rounded-lg border border-[#D4CEC0] bg-[#FAF7F0] px-3 py-2 text-xs font-medium text-[#183024] transition hover:bg-[#E6EDE7]"
+            >
+              {showGuide ? 'Hide Reviewer Guide' : 'Show Reviewer Guide'}
+            </button>
+            <button
+              type="button"
               onClick={onOpenExperience}
               className="rounded-lg bg-[#2E5138] px-3.5 py-2 text-xs font-medium text-white transition hover:bg-[#1E3B28]"
             >
@@ -105,6 +113,28 @@ export function JourneyStudioWorkspace({
             </button>
           </div>
         </div>
+
+        {showGuide && (
+          <div className="mt-4 rounded-lg border border-[#C6D6C9] bg-[#F3F7F4] p-3.5 text-xs text-[#183024] space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold">
+                7-Step Reviewer Quick Start (Synthetic Data • Simulated Delivery • Transparent AI Mode)
+              </span>
+              <span className="font-mono text-[11px] text-[#2E5138]">
+                Mode: {simulation.lastCycleSummary?.extractionResult.mode ?? 'local_baseline'}
+              </span>
+            </div>
+            <ol className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2 list-decimal pl-4 text-[11px] text-[#2E4438]">
+              <li>Select a seeded fictional user (A–H) or create a clean custom user.</li>
+              <li>Explore their existing signals &amp; lifecycle in <strong>Support Intelligence</strong>.</li>
+              <li>Continue the conversation or change consent/activity in <strong>Experience</strong>.</li>
+              <li>Observe the resulting decision &amp; reasons in <strong>Decisions</strong>.</li>
+              <li>Advance simulated time (<code>+1h</code>, <code>+6h</code>, <code>+24h</code>) to trigger scheduling.</li>
+              <li>Inspect why a nudge was delivered, deferred, or cancelled at revalidation.</li>
+              <li>Submit feedback in the inbox and watch future scoring &amp; <strong>Insights</strong> adapt.</li>
+            </ol>
+          </div>
+        )}
 
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 text-xs">
           <div className="rounded-lg border border-[#E6E0D4] bg-[#FAF7F0] p-3">

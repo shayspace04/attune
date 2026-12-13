@@ -175,23 +175,44 @@ export const SCENARIO_LIBRARY: readonly ScenarioDefinition[] = [
       });
       initial.user.isSyntheticFixture = true;
       initial.preferences.preferredWindows = [{ startHour: 12, endHour: 17, label: 'Afternoon' }];
+      // Imported prior notification history (distinct from ATTUNE-generated deliveries)
+      initial.notificationEvents = [
+        {
+          id: 'hist_notif_c_1',
+          userId: 'syn_scen_c',
+          opportunityId: 'hist_opp_c_1',
+          category: 'goal_checkin',
+          isOptionalNudge: true,
+          timestamp: relIso(anchorIso, -9, 13, 0),
+          outcome: 'delivered',
+          composedTitle: 'Checking in on your pace',
+          composedBody: 'Imported prior check-in notification.',
+          origin: 'imported_history',
+        },
+        {
+          id: 'hist_notif_c_2',
+          userId: 'syn_scen_c',
+          opportunityId: 'hist_opp_c_2',
+          category: 'gentle_exercise',
+          isOptionalNudge: true,
+          timestamp: relIso(anchorIso, -5, 13, 0),
+          outcome: 'delivered',
+          composedTitle: 'An optional quiet activity',
+          composedBody: 'Imported prior activity reminder.',
+          origin: 'imported_history',
+        },
+      ];
 
       const events: SimulationActionEvent[] = [
         {
-          type: 'TIME_ADVANCED',
-          timestamp: relIso(anchorIso, -9, 13, 0),
-        },
-        {
           type: 'NOTIFICATION_DISMISSED',
           timestamp: relIso(anchorIso, -9, 13, 15),
-        },
-        {
-          type: 'TIME_ADVANCED',
-          timestamp: relIso(anchorIso, -5, 13, 0),
+          notificationId: 'hist_notif_c_1',
         },
         {
           type: 'NOTIFICATION_DISMISSED',
           timestamp: relIso(anchorIso, -5, 13, 20),
+          notificationId: 'hist_notif_c_2',
         },
         {
           type: 'FEEDBACK_SUBMITTED',

@@ -240,6 +240,8 @@ export interface NotificationEvent {
   outcome: NotificationOutcome;
   composedTitle: string;
   composedBody: string;
+  /** Distinguishes pre-existing imported synthetic history from ATTUNE simulation deliveries */
+  origin?: 'imported_history' | 'attune_simulated';
 }
 
 export interface ContextSignal {

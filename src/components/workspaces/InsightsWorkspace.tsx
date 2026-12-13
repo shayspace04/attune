@@ -22,7 +22,7 @@ export function InsightsWorkspace({ analytics, comparison }: InsightsWorkspacePr
               Product Analytics (Computed From Recorded Synthetic Events)
             </h2>
             <p className="text-[#465D50]">
-              All metrics are computed strictly from actual runtime events in the active user state. Simulated data only.
+              All metrics derive strictly from actual runtime events in the active user state. Pre-existing imported history is excluded from ATTUNE delivery counts.
             </p>
           </div>
           <span className="rounded-full border border-[#DFD9CC] bg-[#FAF7F0] px-2.5 py-0.5 text-[11px] font-medium text-[#465D50]">
@@ -35,7 +35,7 @@ export function InsightsWorkspace({ analytics, comparison }: InsightsWorkspacePr
             No evaluated opportunities, activities, or notifications recorded yet for this user. Interact in Journey Studio or Experience to observe live computed metrics.
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             <div className="rounded-lg border border-[#E6E0D4] bg-[#FAF7F0] p-3">
               <div className="text-[#566B5E]">Evaluated Opportunities</div>
               <div className="mt-1 font-mono text-lg font-semibold text-[#183024]">
@@ -43,9 +43,9 @@ export function InsightsWorkspace({ analytics, comparison }: InsightsWorkspacePr
               </div>
             </div>
             <div className="rounded-lg border border-[#E6E0D4] bg-[#FAF7F0] p-3">
-              <div className="text-[#566B5E]">Delivered Notifications</div>
+              <div className="text-[#566B5E]">ATTUNE Delivered / Imported</div>
               <div className="mt-1 font-mono text-lg font-semibold text-[#183024]">
-                {analytics.deliveredNotifications}
+                {analytics.deliveredNotifications} / {analytics.importedHistoricalNotifications}
               </div>
             </div>
             <div className="rounded-lg border border-[#E6E0D4] bg-[#FAF7F0] p-3">
@@ -72,6 +72,20 @@ export function InsightsWorkspace({ analytics, comparison }: InsightsWorkspacePr
                 {analytics.hasFeedbackData
                   ? `${analytics.helpfulFeedbackCount} / ${analytics.unhelpfulFeedbackCount}`
                   : 'Insufficient data'}
+              </div>
+            </div>
+            <div className="rounded-lg border border-[#E6E0D4] bg-[#FAF7F0] p-3">
+              <div className="text-[#566B5E]">Helpful per 100 Delivered</div>
+              <div className="mt-1 font-mono text-sm font-semibold text-[#183024]">
+                {analytics.helpfulPer100Delivered !== null
+                  ? analytics.helpfulPer100Delivered
+                  : 'Insufficient data'}
+              </div>
+            </div>
+            <div className="rounded-lg border border-[#E6E0D4] bg-[#FAF7F0] p-3">
+              <div className="text-[#566B5E]">Helpfulness (Respondents)</div>
+              <div className="mt-1 font-mono text-sm font-semibold text-[#183024]">
+                {formatPct(analytics.helpfulnessAmongRespondents)}
               </div>
             </div>
             <div className="rounded-lg border border-[#E6E0D4] bg-[#FAF7F0] p-3">
@@ -116,10 +130,10 @@ export function InsightsWorkspace({ analytics, comparison }: InsightsWorkspacePr
       <section className="rounded-xl border border-[#DFD9CC] bg-white p-5 shadow-xs space-y-4">
         <div>
           <h3 className="text-sm font-semibold text-[#183024]">
-            Runtime Strategy Comparison (Equivalent Inputs &amp; Safety/Consent Baselines)
+            Runtime Strategy Comparison ({comparison.probeWindowDays}-Day Equivalent Exogenous Baseline)
           </h3>
           <p className="text-[#465D50]">
-            Computed dynamically from the active synthetic user&apos;s raw history. Simulated outputs only—not real-world retention or clinical efficacy.
+            All three strategies receive identical initial consent, preferences, imported history, conversations, and activities, excluding counterfactual interactive feedback.
           </p>
         </div>
 
@@ -134,6 +148,7 @@ export function InsightsWorkspace({ analytics, comparison }: InsightsWorkspacePr
                 <th className="p-2.5 font-semibold">Cancelled Pre-Delivery</th>
                 <th className="p-2.5 font-semibold">Uncertain / Superseded Sends</th>
                 <th className="p-2.5 font-semibold">Budget Exceedances</th>
+                <th className="p-2.5 font-semibold">Counterfactual User Reaction</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EFECE5]">
@@ -151,6 +166,7 @@ export function InsightsWorkspace({ analytics, comparison }: InsightsWorkspacePr
                     {st.deliveriesDuringUncertainOrSupersededContext}
                   </td>
                   <td className="p-2.5 font-mono">{st.attentionBudgetExceedances}</td>
+                  <td className="p-2.5 text-[#566B5E]">{st.counterfactualUserReaction}</td>
                 </tr>
               ))}
             </tbody>

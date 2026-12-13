@@ -65,14 +65,15 @@ test.describe('ATTUNE Phase 3 — Real-Browser End-to-End Verification', () => {
     await page.getByRole('button', { name: 'Helpful' }).first().click();
     await page.getByRole('tab', { name: 'Insights' }).click();
     await expect(page.getByText('Product Analytics')).toBeVisible();
-    await expect(page.getByText('1 / 0')).toBeVisible(); // 1 helpful / 0 unhelpful
+    const helpfulCard = page.getByText('Helpful / Unhelpful').locator('..');
+    await expect(helpfulCard.getByText('1 / 0')).toBeVisible(); // 1 helpful / 0 unhelpful
     await page.screenshot({ path: `${SCREENSHOT_DIR}/04_insights_analytics.png`, fullPage: true });
 
     // Submit unhelpful feedback too
     await page.getByRole('tab', { name: 'Experience' }).click();
     await page.getByRole('button', { name: 'Not helpful' }).first().click();
     await page.getByRole('tab', { name: 'Insights' }).click();
-    await expect(page.getByText('1 / 1')).toBeVisible();
+    await expect(helpfulCard.getByText('1 / 1')).toBeVisible();
 
     // 9. Complete an activity BEFORE a newly scheduled reminder delivers -> verify cancellation
     await page.getByRole('tab', { name: 'Journey Studio' }).click();

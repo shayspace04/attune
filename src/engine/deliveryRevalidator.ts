@@ -260,6 +260,7 @@ export function revalidateScheduledOpportunities(
       outcome: 'delivered',
       composedTitle: composed.title,
       composedBody: composed.body,
+      origin: 'attune_simulated',
     };
 
     updatedOpportunities[index] = appendDecision(opp, sendDecision);

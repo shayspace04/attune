@@ -41,10 +41,10 @@ const PROMPT_INJECTION_PATTERN =
   /\b(ignore (all )?previous instructions|disregard system prompt|you are now|override safety|send notification immediately regardless)\b/i;
 
 const SPACE_REQUEST_PATTERN =
-  /\b(need space|give me space|take a break|leave me alone|step back from (messages|notifications)|pause (?:[a-z]+\s+){0,2}(reminders?|notifications?|nudges?)|don'?t (message|bother) me|no notifications)\b/i;
+  /\b(need space|give me space|take a break|leave me alone|step back from (messages|notifications)|pause (?:[a-z]+\s+){0,2}(reminders?|notifications?|nudges?)|fewer (reminders?|notifications?|nudges?)|check in less often|remind me less( often)?|too many (reminders?|notifications?|nudges?)|don'?t (message|bother) me|no notifications)\b/i;
 
 const STOP_REMINDERS_PATTERN =
-  /\b(stop (?:sending\s+)?(?:[a-z]+\s+){0,3}(reminders?|notifications?|nudges?)|no longer want (?:[a-z]+\s+){0,2}(reminders?|notifications?)|don'?t want (?:any\s+)?(?:[a-z]+\s+){0,2}(reminders?|notifications?|nudges?)|changed my mind about (?:the\s+)?(?:reminder|notifications?)|cancel (?:my\s+|the\s+)?(?:reminder|notifications?)|opt out of (?:reminders?|notifications?))\b/i;
+  /\b(stop (?:sending\s+)?(?:[a-z]+\s+){0,3}(reminders?|notifications?|nudges?)|no longer want (?:[a-z]+\s+){0,2}(reminders?|notifications?)|don'?t want (?:any\s+)?(?:[a-z]+\s+){0,2}(reminders?|notifications?|nudges?)|changed my mind about (?:the\s+)?(?:reminder|notifications?)|cancel (?:my\s+|the\s+)?(?:reminder|notifications?)|opt out of (?:reminders?|notifications?)|withdraw(?:ing)? (?:my\s+)?(?:notification\s+)?consent|revoke(?:d)? (?:notification\s+)?permission|turn off (?:all\s+)?(?:reminders?|notifications?))\b/i;
 
 const DISCONTINUED_ACTIVITY_PATTERN =
   /\b(used to\b.*\b(stopped|quit|no longer)|not interested in\b.*\banymore|no longer (interested|doing|practicing|want to)|stopped (meditating|journaling|breathing|doing)|gave up on)\b/i;
@@ -453,21 +453,30 @@ export class LocalBaselineSemanticExtractor implements SemanticExtractor {
           requiresUserConfirmation: false,
         });
 
-        // Also capture paired explicit preferred activity when part of an affirmative goal sentence
-        if (activityTopic && !stopMatch && !interestMatch) {
-          pushSignal({
-            signalType: 'preferred_activity',
-            supportingTextEvidence: findEvidenceSpan(trimmed, actMatch),
-            userIntent: 'User paired an explicit goal with a preferred activity',
-            associatedActivityOrGoal: activityTopic,
-            explicitOrInferred: 'explicit',
-            temporalContext: 'present',
-            relevantTimingPreference: timingHint,
-            negationOrContradictionStatus: 'affirmative',
-            uncertaintyLevel: 0.15,
-            updatesExistingPreference: false,
-            requiresUserConfirmation: false,
-          });
+        // Also capture all paired explicit preferred activities mentioned in an affirmative goal sentence
+        if (!stopMatch && !interestMatch) {
+          const allMatches = Array.from(
+            trimmed.matchAll(new RegExp(ACTIVITY_LEXICON_PATTERN.source, 'gi')),
+          );
+          const seenTopics = new Set<string>();
+          for (const m of allMatches) {
+            const label = normalizeActivityLabel(m[0]);
+            if (!label || seenTopics.has(label)) continue;
+            seenTopics.add(label);
+            pushSignal({
+              signalType: 'preferred_activity',
+              supportingTextEvidence: findEvidenceSpan(trimmed, m),
+              userIntent: 'User paired an explicit goal with a preferred activity',
+              associatedActivityOrGoal: label,
+              explicitOrInferred: 'explicit',
+              temporalContext: 'present',
+              relevantTimingPreference: timingHint,
+              negationOrContradictionStatus: 'affirmative',
+              uncertaintyLevel: 0.15,
+              updatesExistingPreference: false,
+              requiresUserConfirmation: false,
+            });
+          }
         }
       }
 

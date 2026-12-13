@@ -6,7 +6,10 @@ export interface ProductAnalyticsReport {
   hasData: boolean;
   hasFeedbackData: boolean;
   totalEvaluatedOpportunities: number;
+  /** Only notifications delivered by ATTUNE simulation (excludes imported_history) */
   deliveredNotifications: number;
+  /** Pre-existing imported notifications in seeded scenarios */
+  importedHistoricalNotifications: number;
   deferredOpportunities: number;
   suppressedOpportunities: number;
   cancelledOpportunities: number;
@@ -15,9 +18,13 @@ export interface ProductAnalyticsReport {
   notificationBurdenLast7Days: number;
   helpfulFeedbackCount: number;
   unhelpfulFeedbackCount: number;
-  /** null when insufficient feedback or deliveries exist */
+  /** Helpful responses per 100 ATTUNE-delivered notifications (null if 0 delivered) */
+  helpfulPer100Delivered: number | null;
+  /** Share of helpful among explicit helpful/not_helpful respondents (null if 0) */
+  helpfulnessAmongRespondents: number | null;
+  /** Distinct delivered opportunities with any feedback / deliveredNotifications (null if 0) */
   feedbackResponseRate: number | null;
-  /** null when zero notifications were delivered */
+  /** Dismissed ATTUNE-delivered notifications / deliveredNotifications (null if 0) */
   dismissalRate: number | null;
   categoryOptOutsCount: number;
   /** Strictly observational co-occurrence after delivery; NOT causal attribution */
@@ -27,7 +34,10 @@ export interface ProductAnalyticsReport {
 
 /**
  * Computes product analytics strictly from recorded SimulationState events.
- * Never fabricates historical metrics, retention claims, or causal attribution.
+ * - Excludes `imported_history` notifications from ATTUNE-generated delivery counts.
+ * - Prevents feedback double-counting by deduplicating per opportunity/feedback key.
+ * - Separates response rate, helpfulness per 100 deliveries, and helpfulness among respondents.
+ * - Never fabricates historical metrics or implies causal attribution.
  */
 export function computeProductAnalytics(
   state: SimulationState,
@@ -37,8 +47,14 @@ export function computeProductAnalytics(
   const timeZone = state.user.timezone || 'UTC';
 
   const totalEvaluatedOpportunities = state.opportunities.length;
+  const importedHistoricalNotifications = state.notificationEvents.filter(
+    (n) => n.origin === 'imported_history',
+  ).length;
+
   const deliveredNotifs = state.notificationEvents.filter(
-    (n) => n.outcome !== 'cancelled_before_delivery',
+    (n) =>
+      n.origin !== 'imported_history' &&
+      n.outcome !== 'cancelled_before_delivery',
   );
   const deliveredNotifications = deliveredNotifs.length;
 
@@ -53,16 +69,46 @@ export function computeProductAnalytics(
     return days >= 0 && days < 7;
   }).length;
 
-  const helpfulFeedbackCount = state.feedbackEvents.filter((f) => f.type === 'helpful').length;
-  const unhelpfulFeedbackCount = state.feedbackEvents.filter((f) => f.type === 'not_helpful').length;
+  // Deduplicate feedback per (opportunityId || id, type) to avoid double counting on replay
+  const seenFeedback = new Set<string>();
+  const uniqueFeedback = state.feedbackEvents.filter((f) => {
+    const key = `${f.opportunityId ?? f.id}::${f.type}`;
+    if (seenFeedback.has(key)) return false;
+    seenFeedback.add(key);
+    return true;
+  });
 
-  const totalFeedbackResponses = state.feedbackEvents.length;
-  const feedbackResponseRate =
-    deliveredNotifications > 0 && totalFeedbackResponses > 0
-      ? Number((totalFeedbackResponses / deliveredNotifications).toFixed(3))
+  const helpfulFeedbackCount = uniqueFeedback.filter((f) => f.type === 'helpful').length;
+  const unhelpfulFeedbackCount = uniqueFeedback.filter((f) => f.type === 'not_helpful').length;
+
+  const helpfulPer100Delivered =
+    deliveredNotifications > 0 && uniqueFeedback.length > 0
+      ? Number(((helpfulFeedbackCount / deliveredNotifications) * 100).toFixed(1))
       : null;
 
-  const dismissedCount = state.notificationEvents.filter((n) => n.outcome === 'dismissed').length;
+  const polarityResponses = helpfulFeedbackCount + unhelpfulFeedbackCount;
+  const helpfulnessAmongRespondents =
+    polarityResponses > 0
+      ? Number((helpfulFeedbackCount / polarityResponses).toFixed(3))
+      : null;
+
+  const deliveredOppIds = new Set(deliveredNotifs.map((n) => n.opportunityId));
+  const respondedDeliveredOpps = new Set(
+    uniqueFeedback
+      .filter((f) => f.opportunityId && deliveredOppIds.has(f.opportunityId))
+      .map((f) => f.opportunityId!),
+  );
+  const feedbackResponseRate =
+    deliveredNotifications > 0 && uniqueFeedback.length > 0
+      ? Number(
+          (
+            Math.min(deliveredNotifications, respondedDeliveredOpps.size || uniqueFeedback.length) /
+            deliveredNotifications
+          ).toFixed(3),
+        )
+      : null;
+
+  const dismissedCount = deliveredNotifs.filter((n) => n.outcome === 'dismissed').length;
   const dismissalRate =
     deliveredNotifications > 0
       ? Number((dismissedCount / deliveredNotifications).toFixed(3))
@@ -70,11 +116,10 @@ export function computeProductAnalytics(
 
   const categoryOptOutsCount = Math.max(
     state.preferences.disabledCategories.length,
-    state.feedbackEvents.filter((f) => f.type === 'disable_category').length,
+    uniqueFeedback.filter((f) => f.type === 'disable_category').length,
   );
 
-  // Observational check: did a completed activity occur within 24h after a delivered notification?
-  // Explicitly non-causal.
+  // Observational co-occurrence only (within 24h after ATTUNE delivery); never causal.
   const activityCompletionAfterDeliveryCount = state.activityEvents.filter((act) => {
     if (act.type !== 'exercise_completed' && act.type !== 'quiet_activity_used') {
       return false;
@@ -85,7 +130,6 @@ export function computeProductAnalytics(
     });
   }).length;
 
-  // Count optional notifications violating daily, 7-day rolling, or cooldown constraints
   const optionalDelivered = [...deliveredNotifs]
     .filter((n) => n.isOptionalNudge)
     .sort((a, b) => parseIsoMs(a.timestamp) - parseIsoMs(b.timestamp));
@@ -118,11 +162,13 @@ export function computeProductAnalytics(
     hasData:
       totalEvaluatedOpportunities > 0 ||
       deliveredNotifications > 0 ||
+      importedHistoricalNotifications > 0 ||
       state.activityEvents.length > 0 ||
       state.conversationEvents.length > 0,
-    hasFeedbackData: totalFeedbackResponses > 0,
+    hasFeedbackData: uniqueFeedback.length > 0,
     totalEvaluatedOpportunities,
     deliveredNotifications,
+    importedHistoricalNotifications,
     deferredOpportunities,
     suppressedOpportunities,
     cancelledOpportunities,
@@ -131,6 +177,8 @@ export function computeProductAnalytics(
     notificationBurdenLast7Days,
     helpfulFeedbackCount,
     unhelpfulFeedbackCount,
+    helpfulPer100Delivered,
+    helpfulnessAmongRespondents,
     feedbackResponseRate,
     dismissalRate,
     categoryOptOutsCount,

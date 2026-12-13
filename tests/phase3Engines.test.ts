@@ -21,7 +21,9 @@ describe('ATTUNE Phase 3 — Seeded Scenario Library, Analytics, Comparison & Un
     for (const scen of SCENARIO_LIBRARY) {
       const { initialState, events } = scen.build(anchorIso);
       expect(initialState.opportunities).toHaveLength(0);
-      expect(initialState.notificationEvents).toHaveLength(0);
+      expect(
+        initialState.notificationEvents.filter((n) => n.origin !== 'imported_history'),
+      ).toHaveLength(0);
       expect(scen.historySpanDays).toBeGreaterThanOrEqual(7);
       expect(scen.historySpanDays).toBeLessThanOrEqual(30);
 
