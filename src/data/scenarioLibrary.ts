@@ -42,15 +42,15 @@ export const SCENARIO_LIBRARY: readonly ScenarioDefinition[] = [
   {
     id: 'scenario_a_consistent_daily',
     code: 'A',
-    title: 'Consistent daily user',
+    title: 'Consistent daily reflection',
     summary:
-      '14-day synthetic history of regular evening reflection completions, explicit goal opt-in, and helpful feedback.',
+      'Mira completes evening reflections regularly and opted into gentle check-ins.',
     historySpanDays: 14,
     build: (anchorIso) => {
       const created = relIso(anchorIso, -14, 9, 0);
       const initial = createCustomUserState({
         id: 'syn_scen_a',
-        displayName: 'Synthetic User A (Consistent)',
+        displayName: 'Mira',
         nowIso: created,
         selectedGoals: ['evening reflection'],
         preferredActivities: ['journaling'],
@@ -112,15 +112,15 @@ export const SCENARIO_LIBRARY: readonly ScenarioDefinition[] = [
   {
     id: 'scenario_b_quiet_after_engagement',
     code: 'B',
-    title: 'Quiet after regular engagement',
+    title: 'Quiet after regular visits',
     summary:
-      '14-day synthetic history: active for 8 days, then 6 days quiet. Demonstrates that inactivity is not treated as distress.',
+      'Noah checked in steadily earlier, then stayed quiet during travel without showing distress.',
     historySpanDays: 14,
     build: (anchorIso) => {
       const created = relIso(anchorIso, -14, 10, 0);
       const initial = createCustomUserState({
         id: 'syn_scen_b',
-        displayName: 'Synthetic User B (Quiet Gap)',
+        displayName: 'Noah',
         nowIso: created,
         selectedGoals: ['stay calm'],
         preferredActivities: ['box breathing'],
@@ -160,15 +160,15 @@ export const SCENARIO_LIBRARY: readonly ScenarioDefinition[] = [
   {
     id: 'scenario_c_notification_fatigue',
     code: 'C',
-    title: 'Notification fatigue',
+    title: 'Experiencing notification fatigue',
     summary:
-      '18-day synthetic history with repeated dismissals and "remind me less often" feedback tightening the attention budget.',
+      'Priya dismissed recent reminders and asked ATTUNE to reach out less often.',
     historySpanDays: 18,
     build: (anchorIso) => {
       const created = relIso(anchorIso, -18, 9, 0);
       const initial = createCustomUserState({
         id: 'syn_scen_c',
-        displayName: 'Synthetic User C (Fatigued)',
+        displayName: 'Priya',
         nowIso: created,
         selectedGoals: ['manage stress'],
         preferredActivities: ['grounding'],
@@ -238,15 +238,15 @@ export const SCENARIO_LIBRARY: readonly ScenarioDefinition[] = [
   {
     id: 'scenario_d_changing_preferences',
     code: 'D',
-    title: 'Changing preferences',
+    title: 'Changing schedule and preferences',
     summary:
-      '21-day synthetic history where preferred activities, work schedule, and reminder consent evolve across submitted conversations.',
+      'Sam shifted work hours, cancelled earlier evening reminders, and moved to morning breathing.',
     historySpanDays: 21,
     build: (anchorIso) => {
       const created = relIso(anchorIso, -21, 9, 0);
       const initial = createCustomUserState({
         id: 'syn_scen_d',
-        displayName: 'Synthetic User D (Evolving)',
+        displayName: 'Sam',
         nowIso: created,
         selectedGoals: ['wind down'],
         preferredActivities: ['journaling'],
@@ -287,15 +287,15 @@ export const SCENARIO_LIBRARY: readonly ScenarioDefinition[] = [
   {
     id: 'scenario_e_conflicting_opportunities',
     code: 'E',
-    title: 'Conflicting opportunities',
+    title: 'Multiple competing reminders',
     summary:
-      '10-day synthetic history with multiple active goals, unfinished exercises, and feeling tags competing for a 1/day optional budget.',
+      'Elena has several relevant goals and activities competing for a single daily reminder slot.',
     historySpanDays: 10,
     build: (anchorIso) => {
       const created = relIso(anchorIso, -10, 8, 0);
       const initial = createCustomUserState({
         id: 'syn_scen_e',
-        displayName: 'Synthetic User E (Competing)',
+        displayName: 'Elena',
         nowIso: created,
         selectedGoals: ['sleep wind-down'],
         preferredActivities: ['box breathing'],
@@ -335,15 +335,15 @@ export const SCENARIO_LIBRARY: readonly ScenarioDefinition[] = [
   {
     id: 'scenario_f_activity_completed',
     code: 'F',
-    title: 'Activity already completed',
+    title: 'Completed activity beforehand',
     summary:
-      '7-day synthetic history where a scheduled evening nudge is cancelled during pre-delivery revalidation after independent activity completion.',
+      'Arjun finished an evening wind-down early, so ATTUNE cancelled the scheduled reminder.',
     historySpanDays: 7,
     build: (anchorIso) => {
       const created = relIso(anchorIso, -7, 9, 0);
       const initial = createCustomUserState({
         id: 'syn_scen_f',
-        displayName: 'Synthetic User F (Self-Completed)',
+        displayName: 'Arjun',
         nowIso: created,
         selectedGoals: ['sleep wind-down'],
         preferredActivities: ['box breathing'],
@@ -377,15 +377,15 @@ export const SCENARIO_LIBRARY: readonly ScenarioDefinition[] = [
   {
     id: 'scenario_g_taking_a_break',
     code: 'G',
-    title: 'Taking a break',
+    title: 'Taking an intentional break',
     summary:
-      '12-day synthetic history where user explicitly asks for space and pauses optional reminders, demonstrating intentional silence.',
+      'Maya asked for some space and paused optional notifications for now.',
     historySpanDays: 12,
     build: (anchorIso) => {
       const created = relIso(anchorIso, -12, 9, 0);
       const initial = createCustomUserState({
         id: 'syn_scen_g',
-        displayName: 'Synthetic User G (Break)',
+        displayName: 'Maya',
         nowIso: created,
         selectedGoals: ['reduce stress'],
         preferredActivities: ['grounding'],
@@ -421,15 +421,15 @@ export const SCENARIO_LIBRARY: readonly ScenarioDefinition[] = [
   {
     id: 'scenario_h_new_user_insufficient',
     code: 'H',
-    title: 'New user with insufficient context',
+    title: 'New user with minimal context',
     summary:
-      'Brand-new synthetic account with ambiguous introductory text and zero established goals or reminder preferences.',
+      'Leo just arrived with an open message and has not set goals or reminder preferences yet.',
     historySpanDays: 7,
     build: (anchorIso) => {
       const created = relIso(anchorIso, -1, 10, 0);
       const initial = createCustomUserState({
         id: 'syn_scen_h',
-        displayName: 'Synthetic User H (Minimal Context)',
+        displayName: 'Leo',
         nowIso: created,
         selectedGoals: [],
         preferredActivities: [],

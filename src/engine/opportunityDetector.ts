@@ -9,6 +9,7 @@ import type {
 import {
   addHoursIso,
   hoursBetween,
+  isSameCalendarDay,
   parseIsoMs,
   resolveTimingHintToEarliestIso,
 } from '../utils/time.ts';
@@ -34,12 +35,13 @@ const EMPTY_RELEVANCE_INPUTS: RelevanceInputs = {
 function isTopicBlocked(
   topic: string | null,
   reconciled?: ReconciledContext,
+  includeCompletedToday = true,
 ): boolean {
   if (!reconciled) return false;
   const blocked = [
     ...reconciled.blockedActivitiesOrGoals,
     ...reconciled.discontinuedActivitiesOrGoals,
-    ...reconciled.completedTodayActivities,
+    ...(includeCompletedToday ? reconciled.completedTodayActivities : []),
   ];
   if (blocked.includes('*')) return true;
   if (!topic) return false;
@@ -137,9 +139,14 @@ export function detectSupportOpportunities(
   const existingPool = [...state.opportunities];
 
   const registerCandidate = (candidate: SupportOpportunity): void => {
+    const isFutureRequestedReminder =
+      !candidate.isOptionalNudge &&
+      !isSameCalendarDay(candidate.earliestEligibleAt, evaluatedAt, timeZone);
+    const includeCompletedToday = !isFutureRequestedReminder;
+
     if (
-      isTopicBlocked(candidate.activityHint, reconciledContext) ||
-      isTopicBlocked(candidate.associatedGoal, reconciledContext)
+      isTopicBlocked(candidate.activityHint, reconciledContext, includeCompletedToday) ||
+      isTopicBlocked(candidate.associatedGoal, reconciledContext, includeCompletedToday)
     ) {
       return;
     }

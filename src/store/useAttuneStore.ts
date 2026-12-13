@@ -14,22 +14,23 @@ import type {
   ConsentSettings,
   ConversationEvent,
   FeedbackType,
+  NotificationWindow,
   OpportunityCategory,
+  QuietHoursConfig,
+  SemanticExtractionResult,
   SimulationState,
   UserPreferences,
 } from '../types/models.ts';
 import { containsProtectedInformation, sanitizeSimulationState } from '../utils/privacyGuard.ts';
 import { addHoursIso, addMinutesIso } from '../utils/time.ts';
 
-const STORAGE_KEY = 'attune_phase3_state_v1';
+const STORAGE_KEY = 'attune_redesign_state_v2';
 const remoteExtractor = new RemoteApiSemanticExtractor();
 
-export type WorkspaceTab =
-  | 'journey'
-  | 'experience'
-  | 'intelligence'
-  | 'decisions'
-  | 'insights';
+export type AppView = 'entry' | 'onboarding' | 'app';
+export type ProductMode = 'my_space' | 'behind_nudge';
+export type MySpaceTab = 'home' | 'talk' | 'activities' | 'inbox' | 'you';
+export type BehindTab = 'journey' | 'opportunities' | 'decisions' | 'insights';
 
 export interface PlaybackState {
   scenarioId: string | null;
@@ -45,11 +46,26 @@ export interface RequestStatus {
   latencyMs: number | null;
 }
 
+export interface OnboardingSubmission {
+  displayName: string;
+  timezone: string;
+  selectedGoals: string[];
+  preferredActivities: string[];
+  preferredWindows: NotificationWindow[];
+  quietHours: QuietHoursConfig;
+  notificationConsent: boolean;
+}
+
 interface PersistedSnapshot {
+  appView: AppView;
+  productMode: ProductMode;
+  mySpaceTab: MySpaceTab;
+  behindTab: BehindTab;
   simulation: SimulationState;
   clockIso: string;
   activeScenarioId: string | null;
   playback: PlaybackState;
+  lastChangeSummary: string;
 }
 
 function getRelativeAnchorIso(): string {
@@ -59,12 +75,24 @@ function getRelativeAnchorIso(): string {
   ).toISOString();
 }
 
-function buildInitialScenarioSnapshot(): PersistedSnapshot {
+function buildScenarioSnapshot(
+  scenarioId?: string,
+  replayAll = true,
+  targetMode: ProductMode = 'my_space',
+): PersistedSnapshot {
   const anchorIso = getRelativeAnchorIso();
-  const scen = SCENARIO_LIBRARY[0];
+  const scen =
+    SCENARIO_LIBRARY.find((s) => s.id === scenarioId) ?? SCENARIO_LIBRARY[0];
   const { initialState, events } = scen.build(anchorIso);
-  const replayed = replayEventTimeline(initialState, events);
+  const replayed = replayAll
+    ? replayEventTimeline(initialState, events)
+    : { state: initialState, clockIso: initialState.user.createdAt };
+
   return {
+    appView: 'app',
+    productMode: targetMode,
+    mySpaceTab: 'home',
+    behindTab: 'journey',
     simulation: replayed.state,
     clockIso: replayed.clockIso,
     activeScenarioId: scen.id,
@@ -72,13 +100,16 @@ function buildInitialScenarioSnapshot(): PersistedSnapshot {
       scenarioId: scen.id,
       baseState: initialState,
       events,
-      cursorIndex: events.length,
+      cursorIndex: replayAll ? events.length : 0,
       isPlaying: false,
     },
+    lastChangeSummary: replayAll
+      ? `Loaded ${scen.title} (${events.length} historical events replayed)`
+      : `Prepared step-by-step replay for ${scen.title}`,
   };
 }
 
-function loadPersistedOrInitial(): PersistedSnapshot {
+function loadPersistedOrDefault(): PersistedSnapshot {
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -91,6 +122,10 @@ function loadPersistedOrInitial(): PersistedSnapshot {
         ) {
           return {
             ...parsed,
+            appView: parsed.appView ?? 'entry',
+            productMode: parsed.productMode ?? 'my_space',
+            mySpaceTab: parsed.mySpaceTab ?? 'home',
+            behindTab: parsed.behindTab ?? 'journey',
             simulation: sanitizeSimulationState(parsed.simulation),
             playback: {
               ...(parsed.playback ?? {
@@ -101,14 +136,20 @@ function loadPersistedOrInitial(): PersistedSnapshot {
               }),
               isPlaying: false,
             },
+            lastChangeSummary: parsed.lastChangeSummary ?? 'Restored session state',
           };
         }
       }
     } catch {
-      // Ignore malformed storage and fall back cleanly
+      // Ignore malformed storage and start cleanly on entry screen
     }
   }
-  return buildInitialScenarioSnapshot();
+
+  const base = buildScenarioSnapshot(SCENARIO_LIBRARY[0].id, true, 'my_space');
+  return {
+    ...base,
+    appView: 'entry',
+  };
 }
 
 function persistSnapshot(snapshot: PersistedSnapshot): void {
@@ -121,13 +162,53 @@ function persistSnapshot(snapshot: PersistedSnapshot): void {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
 }
 
+function describeEventChange(event: SimulationActionEvent): string {
+  switch (event.type) {
+    case 'CONVERSATION_SUBMITTED':
+      return 'You shared a new message in Talk';
+    case 'REMINDER_REQUESTED':
+      return 'You asked for a reminder';
+    case 'ACTIVITY_STARTED':
+      return `Started ${event.activityName}`;
+    case 'ACTIVITY_COMPLETED':
+      return `Completed ${event.activityName}`;
+    case 'ACTIVITY_ABANDONED':
+      return `Stepped away from ${event.activityName}`;
+    case 'CONSENT_UPDATED':
+      return 'Updated your consent and permission settings';
+    case 'PREFERENCE_UPDATED':
+      return 'Updated your notification preferences';
+    case 'TIMEZONE_UPDATED':
+      return `Updated timezone to ${event.timezone}`;
+    case 'NOTIFICATION_OPENED':
+      return 'Opened a delivered notification';
+    case 'NOTIFICATION_DISMISSED':
+      return 'Dismissed a notification';
+    case 'FEEDBACK_SUBMITTED':
+      return `Shared feedback (${event.feedbackType.replaceAll('_', ' ')})`;
+    case 'TIME_ADVANCED':
+    case 'NOTIFICATION_DELIVERED':
+      return 'Advanced simulated clock and checked scheduled reminders';
+  }
+}
+
 export function useAttuneStore() {
-  const [initial] = useState<PersistedSnapshot>(() => loadPersistedOrInitial());
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('journey');
+  const [initial] = useState<PersistedSnapshot>(() => loadPersistedOrDefault());
+  const [appView, setAppView] = useState<AppView>(initial.appView);
+  const [productMode, setProductMode] = useState<ProductMode>(initial.productMode);
+  const [mySpaceTab, setMySpaceTab] = useState<MySpaceTab>(initial.mySpaceTab);
+  const [behindTab, setBehindTab] = useState<BehindTab>(initial.behindTab);
   const [simulation, setSimulation] = useState<SimulationState>(initial.simulation);
   const [clockIso, setClockIso] = useState<string>(initial.clockIso);
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>(initial.activeScenarioId);
   const [playback, setPlayback] = useState<PlaybackState>(initial.playback);
+  const [lastChangeSummary, setLastChangeSummary] = useState<string>(initial.lastChangeSummary);
+
+  const [sidePeekOpen, setSidePeekOpen] = useState<boolean>(false);
+  const [reviewerToolbarOpen, setReviewerToolbarOpen] = useState<boolean>(false);
+  const [highlightedActivityId, setHighlightedActivityId] = useState<string | null>(null);
+  const [preferenceNotice, setPreferenceNotice] = useState<string | null>(null);
+
   const [extractionModePref, setExtractionModePref] = useState<'auto_server' | 'local_only'>(
     'auto_server',
   );
@@ -137,34 +218,68 @@ export function useAttuneStore() {
     latencyMs: null,
   });
 
-  // Authoritative refs for concurrency safety across overlapping async semantic requests
   const stateRef = useRef(simulation);
   const clockRef = useRef(clockIso);
   const requestSeqRef = useRef(0);
   const latestAppliedSeqRef = useRef(0);
+  // Preserves latest remote/LLM extraction result across subsequent non-conversation events
+  const cachedRemoteExtractionRef = useRef<{
+    convSignature: string;
+    result: SemanticExtractionResult;
+  } | null>(null);
+
+  const getConvSignature = (events: readonly ConversationEvent[]): string =>
+    events.map((e) => `${e.id}:${e.text.length}`).join('|');
 
   useEffect(() => {
     stateRef.current = simulation;
     clockRef.current = clockIso;
     try {
       persistSnapshot({
+        appView,
+        productMode,
+        mySpaceTab,
+        behindTab,
         simulation,
         clockIso,
         activeScenarioId,
         playback: { ...playback, isPlaying: false },
+        lastChangeSummary,
       });
     } catch {
       // Guarded against protected fields
     }
-  }, [simulation, clockIso, activeScenarioId, playback]);
+  }, [
+    appView,
+    productMode,
+    mySpaceTab,
+    behindTab,
+    simulation,
+    clockIso,
+    activeScenarioId,
+    playback,
+    lastChangeSummary,
+  ]);
 
   const dispatchEvent = useCallback(
     async (event: SimulationActionEvent) => {
-      const isSemanticEvent =
-        event.type === 'CONVERSATION_SUBMITTED' || event.type === 'REMINDER_REQUESTED';
+      const changeDesc = describeEventChange(event);
+      setLastChangeSummary(changeDesc);
 
-      if (!isSemanticEvent || extractionModePref === 'local_only') {
-        const res = dispatchSimulationEvent(stateRef.current, event);
+      const isSemanticTextEvent =
+        (event.type === 'CONVERSATION_SUBMITTED' && event.text.trim().length > 0 && !event.selectedActionChip) ||
+        event.type === 'REMINDER_REQUESTED';
+
+      if (!isSemanticTextEvent || extractionModePref === 'local_only') {
+        const currentSig = getConvSignature(stateRef.current.conversationEvents);
+        const cached =
+          cachedRemoteExtractionRef.current?.convSignature === currentSig
+            ? cachedRemoteExtractionRef.current.result
+            : undefined;
+
+        const res = dispatchSimulationEvent(stateRef.current, event, {
+          precomputedExtraction: cached,
+        });
         stateRef.current = res.state;
         clockRef.current = res.clockIso;
         setSimulation(res.state);
@@ -176,24 +291,29 @@ export function useAttuneStore() {
       const startedAt = performance.now();
       setRequestStatus({
         phase: 'loading',
-        message: 'Running server semantic extraction...',
+        message: 'Understanding your message...',
         latencyMs: null,
       });
 
-      // Append submitted message immediately to authoritative state without running stale local detection first
-      const convId = event.id ?? `conv_${Date.now().toString(36)}_${stateRef.current.conversationEvents.length}`;
+      const convId =
+        event.id ?? `conv_${Date.now().toString(36)}_${stateRef.current.conversationEvents.length}`;
       const newConv: ConversationEvent = {
         id: convId,
         userId: stateRef.current.user.id,
         submitted: true,
         timestamp: event.timestamp,
         text: event.text,
-        selectedActionChip: event.type === 'CONVERSATION_SUBMITTED' ? event.selectedActionChip : undefined,
-        selectedFeelingTag: event.type === 'CONVERSATION_SUBMITTED' ? event.selectedFeelingTag : undefined,
-        requestedReminderCategory: event.type === 'REMINDER_REQUESTED' ? (event.category ?? 'requested_reminder') : undefined,
-        requestedReminderDelayHours: event.type === 'REMINDER_REQUESTED' ? event.delayHours : undefined,
+        selectedActionChip:
+          event.type === 'CONVERSATION_SUBMITTED' ? event.selectedActionChip : undefined,
+        selectedFeelingTag:
+          event.type === 'CONVERSATION_SUBMITTED' ? event.selectedFeelingTag : undefined,
+        requestedReminderCategory:
+          event.type === 'REMINDER_REQUESTED' ? (event.category ?? 'requested_reminder') : undefined,
+        requestedReminderDelayHours:
+          event.type === 'REMINDER_REQUESTED' ? event.delayHours : undefined,
       };
-      const withSubmitted = {
+
+      const withSubmitted: SimulationState = {
         ...stateRef.current,
         conversationEvents: [...stateRef.current.conversationEvents, newConv],
       };
@@ -203,7 +323,6 @@ export function useAttuneStore() {
       setClockIso(event.timestamp);
 
       try {
-        // Call server extraction endpoint once against current submitted conversations
         const extraction = stateRef.current.consent.contextObservationConsent
           ? await remoteExtractor.extractAsync(
               stateRef.current.conversationEvents,
@@ -213,14 +332,18 @@ export function useAttuneStore() {
 
         const latencyMs = Math.round(performance.now() - startedAt);
 
-        // Ignore stale semantic response if a newer semantic request was issued
         if (seq < requestSeqRef.current || seq < latestAppliedSeqRef.current) {
           return;
         }
         latestAppliedSeqRef.current = seq;
 
-        // Evaluate against the LATEST authoritative stateRef.current
-        // so preferences/consent toggled while in-flight are never overwritten
+        if (extraction) {
+          cachedRemoteExtractionRef.current = {
+            convSignature: getConvSignature(stateRef.current.conversationEvents),
+            result: extraction,
+          };
+        }
+
         const reconciledRes = dispatchSimulationEvent(
           stateRef.current,
           { type: 'PREFERENCE_UPDATED', timestamp: clockRef.current, partial: {} },
@@ -234,8 +357,8 @@ export function useAttuneStore() {
         setRequestStatus({
           phase: extResult?.mode === 'abstained' ? 'error' : 'success',
           message: extResult
-            ? `Mode: ${extResult.mode} (${extResult.providerName})`
-            : 'Evaluation updated.',
+            ? `${extResult.mode} (${extResult.providerName})`
+            : 'Updated.',
           latencyMs,
         });
       } catch (err) {
@@ -250,41 +373,106 @@ export function useAttuneStore() {
     [extractionModePref],
   );
 
-  const loadScenario = useCallback((scenarioId: string, replayAll = true) => {
-    const scen = SCENARIO_LIBRARY.find((s) => s.id === scenarioId) ?? SCENARIO_LIBRARY[0];
-    const anchorIso = getRelativeAnchorIso();
-    const { initialState, events } = scen.build(anchorIso);
+  const loadScenario = useCallback(
+    (scenarioId: string, replayAll = true, nextMode?: ProductMode) => {
+      cachedRemoteExtractionRef.current = null;
+      const snap = buildScenarioSnapshot(
+        scenarioId,
+        replayAll,
+        nextMode ?? productMode,
+      );
+      stateRef.current = snap.simulation;
+      clockRef.current = snap.clockIso;
+      setSimulation(snap.simulation);
+      setClockIso(snap.clockIso);
+      setActiveScenarioId(snap.activeScenarioId);
+      setPlayback(snap.playback);
+      setLastChangeSummary(snap.lastChangeSummary);
+      setAppView('app');
+      if (nextMode) {
+        setProductMode(nextMode);
+      }
+      setPreferenceNotice(null);
+      setRequestStatus({ phase: 'idle', message: null, latencyMs: null });
+    },
+    [productMode],
+  );
 
-    if (replayAll) {
-      const replayed = replayEventTimeline(initialState, events);
-      stateRef.current = replayed.state;
-      clockRef.current = replayed.clockIso;
-      setSimulation(replayed.state);
-      setClockIso(replayed.clockIso);
-      setActiveScenarioId(scen.id);
-      setPlayback({
-        scenarioId: scen.id,
-        baseState: initialState,
-        events,
-        cursorIndex: events.length,
-        isPlaying: false,
+  const completeOnboarding = useCallback((submission: OnboardingSubmission) => {
+    cachedRemoteExtractionRef.current = null;
+    const nowIso = getRelativeAnchorIso();
+    const fresh = createCustomUserState({
+      id: `usr_${Date.now().toString(36)}`,
+      displayName: submission.displayName.trim() || 'Guest',
+      nowIso,
+      selectedGoals: submission.selectedGoals,
+      preferredActivities: submission.preferredActivities,
+      notificationConsent: submission.notificationConsent,
+      notificationsEnabled: submission.notificationConsent,
+      contextObservationConsent: true,
+    });
+    fresh.user.timezone = submission.timezone;
+    fresh.preferences.preferredWindows = submission.preferredWindows;
+    fresh.preferences.quietHours = submission.quietHours;
+
+    // Begin in a calm initial state without pushing an immediate signup notification.
+    // Selected goals, preferences, and consent feed dynamically into the first real interaction or clock advance.
+    stateRef.current = fresh;
+    clockRef.current = nowIso;
+    setSimulation(fresh);
+    setClockIso(nowIso);
+    setActiveScenarioId(null);
+    setPlayback({
+      scenarioId: null,
+      baseState: fresh,
+      events: [],
+      cursorIndex: 0,
+      isPlaying: false,
+    });
+    setLastChangeSummary(`Created personal space for ${fresh.user.displayName}`);
+    setAppView('app');
+    setProductMode('my_space');
+    setMySpaceTab('home');
+    setPreferenceNotice(null);
+    setRequestStatus({ phase: 'idle', message: null, latencyMs: null });
+  }, []);
+
+  const createNewUserInstant = useCallback(
+    (displayName: string, goal: string, activity: string, timezone = 'UTC') => {
+      cachedRemoteExtractionRef.current = null;
+      const nowIso = getRelativeAnchorIso();
+      const fresh = createCustomUserState({
+        id: `usr_${Date.now().toString(36)}`,
+        displayName: displayName.trim() || 'Alex',
+        nowIso,
+        selectedGoals: goal.trim() ? [goal.trim()] : [],
+        preferredActivities: activity.trim() ? [activity.trim()] : [],
       });
-    } else {
-      stateRef.current = initialState;
-      clockRef.current = initialState.user.createdAt;
-      setSimulation(initialState);
-      setClockIso(initialState.user.createdAt);
-      setActiveScenarioId(scen.id);
+      fresh.user.timezone = timezone;
+      const evaluated = dispatchSimulationEvent(fresh, {
+        type: 'PREFERENCE_UPDATED',
+        timestamp: nowIso,
+        partial: {},
+      });
+      stateRef.current = evaluated.state;
+      clockRef.current = evaluated.clockIso;
+      setSimulation(evaluated.state);
+      setClockIso(evaluated.clockIso);
+      setActiveScenarioId(null);
       setPlayback({
-        scenarioId: scen.id,
-        baseState: initialState,
-        events,
+        scenarioId: null,
+        baseState: evaluated.state,
+        events: [],
         cursorIndex: 0,
         isPlaying: false,
       });
-    }
-    setRequestStatus({ phase: 'idle', message: null, latencyMs: null });
-  }, []);
+      setLastChangeSummary(`Created fictional user ${evaluated.state.user.displayName}`);
+      setAppView('app');
+      setPreferenceNotice(null);
+      setRequestStatus({ phase: 'idle', message: null, latencyMs: null });
+    },
+    [],
+  );
 
   const resetPlayback = useCallback(() => {
     if (!playback.scenarioId) return;
@@ -302,6 +490,7 @@ export function useAttuneStore() {
       clockRef.current = out.clockIso;
       setSimulation(out.state);
       setClockIso(out.clockIso);
+      setLastChangeSummary(describeEventChange(nextEv));
 
       const nextCursor = prev.cursorIndex + 1;
       return {
@@ -329,38 +518,6 @@ export function useAttuneStore() {
     return () => window.clearInterval(timer);
   }, [playback.isPlaying, stepNextEvent]);
 
-  const createNewUser = useCallback(
-    (displayName: string, goal: string, activity: string, timezone = 'UTC') => {
-      const nowIso = getRelativeAnchorIso();
-      const fresh = createCustomUserState({
-        id: `usr_${Date.now().toString(36)}`,
-        displayName: displayName.trim() || 'Custom Synthetic User',
-        nowIso,
-        selectedGoals: goal.trim() ? [goal.trim()] : [],
-        preferredActivities: activity.trim() ? [activity.trim()] : [],
-      });
-      fresh.user.timezone = timezone;
-      const evaluated = dispatchSimulationEvent(fresh, {
-        type: 'TIME_ADVANCED',
-        timestamp: nowIso,
-      });
-      stateRef.current = evaluated.state;
-      clockRef.current = evaluated.clockIso;
-      setSimulation(evaluated.state);
-      setClockIso(evaluated.clockIso);
-      setActiveScenarioId(null);
-      setPlayback({
-        scenarioId: null,
-        baseState: evaluated.state,
-        events: [],
-        cursorIndex: 0,
-        isPlaying: false,
-      });
-      setRequestStatus({ phase: 'idle', message: null, latencyMs: null });
-    },
-    [],
-  );
-
   const advanceMinutes = useCallback(
     (minutes: number) => {
       const nextIso = addMinutesIso(clockRef.current, minutes);
@@ -385,6 +542,13 @@ export function useAttuneStore() {
     [dispatchEvent],
   );
 
+  const nextActionTimestamp = useCallback((): string => {
+    const nextMs = Date.parse(clockRef.current) + 10;
+    const iso = new Date(nextMs).toISOString();
+    clockRef.current = iso;
+    return iso;
+  }, []);
+
   const submitMessage = useCallback(
     (
       text: string,
@@ -393,10 +557,11 @@ export function useAttuneStore() {
         'selectedActionChip' | 'selectedFeelingTag' | 'requestedReminderCategory' | 'requestedReminderDelayHours'
       >,
     ) => {
+      const ts = nextActionTimestamp();
       if (options?.requestedReminderCategory) {
         void dispatchEvent({
           type: 'REMINDER_REQUESTED',
-          timestamp: clockRef.current,
+          timestamp: ts,
           text,
           category: options.requestedReminderCategory,
           delayHours: options.requestedReminderDelayHours,
@@ -404,14 +569,14 @@ export function useAttuneStore() {
       } else {
         void dispatchEvent({
           type: 'CONVERSATION_SUBMITTED',
-          timestamp: clockRef.current,
+          timestamp: ts,
           text,
           selectedActionChip: options?.selectedActionChip,
           selectedFeelingTag: options?.selectedFeelingTag,
         });
       }
     },
-    [dispatchEvent],
+    [dispatchEvent, nextActionTimestamp],
   );
 
   const logActivity = useCallback(
@@ -420,49 +585,43 @@ export function useAttuneStore() {
       activityName: string,
       associatedGoal?: string,
       relatedCategory?: OpportunityCategory,
+      durationMinutes?: number,
     ) => {
-      const mappedType =
-        type === 'exercise_completed' || type === 'quiet_activity_used'
-          ? 'ACTIVITY_COMPLETED'
-          : type === 'exercise_unfinished'
-            ? 'ACTIVITY_ABANDONED'
-            : type === 'exercise_started'
-              ? 'ACTIVITY_STARTED'
-              : null;
-
-      if (mappedType === 'ACTIVITY_COMPLETED') {
+      const ts = nextActionTimestamp();
+      if (type === 'exercise_completed' || type === 'quiet_activity_used') {
         void dispatchEvent({
           type: 'ACTIVITY_COMPLETED',
-          timestamp: clockRef.current,
+          timestamp: ts,
           activityName,
           associatedGoal,
           relatedCategory,
+          durationMinutes,
         });
-      } else if (mappedType === 'ACTIVITY_ABANDONED') {
+      } else if (type === 'exercise_unfinished') {
         void dispatchEvent({
           type: 'ACTIVITY_ABANDONED',
-          timestamp: clockRef.current,
+          timestamp: ts,
           activityName,
           associatedGoal,
+          durationMinutes,
         });
-      } else if (mappedType === 'ACTIVITY_STARTED') {
+      } else if (type === 'exercise_started') {
         void dispatchEvent({
           type: 'ACTIVITY_STARTED',
-          timestamp: clockRef.current,
+          timestamp: ts,
           activityName,
           associatedGoal,
         });
       } else {
-        // Low-pressure chip events (`took_a_moment`, `continued_later`)
         void dispatchEvent({
           type: 'CONVERSATION_SUBMITTED',
-          timestamp: clockRef.current,
+          timestamp: ts,
           text: `Selected ${activityName}`,
           selectedActionChip: type === 'took_a_moment' ? 'take_a_moment' : 'continue_later',
         });
       }
     },
-    [dispatchEvent],
+    [dispatchEvent, nextActionTimestamp],
   );
 
   const respondToNotification = useCallback(
@@ -470,6 +629,7 @@ export function useAttuneStore() {
       action: 'open' | 'dismiss',
       notificationId: string,
       opportunityId: string,
+      suggestedActivity?: string | null,
     ) => {
       void dispatchEvent({
         type: action === 'open' ? 'NOTIFICATION_OPENED' : 'NOTIFICATION_DISMISSED',
@@ -477,6 +637,13 @@ export function useAttuneStore() {
         notificationId,
         opportunityId,
       });
+      if (action === 'open') {
+        if (suggestedActivity) {
+          setHighlightedActivityId(suggestedActivity);
+        }
+        setProductMode('my_space');
+        setMySpaceTab('activities');
+      }
     },
     [dispatchEvent],
   );
@@ -496,28 +663,31 @@ export function useAttuneStore() {
         category,
         note,
       });
+      setPreferenceNotice('Feedback saved and applied to future reminders.');
     },
     [dispatchEvent],
   );
 
   const updateConsent = useCallback(
-    (partial: Partial<ConsentSettings>) => {
+    (partial: Partial<ConsentSettings>, noticeText?: string) => {
       void dispatchEvent({
         type: 'CONSENT_UPDATED',
         timestamp: clockRef.current,
         partial,
       });
+      if (noticeText) setPreferenceNotice(noticeText);
     },
     [dispatchEvent],
   );
 
   const updatePreferences = useCallback(
-    (partial: Partial<UserPreferences>) => {
+    (partial: Partial<UserPreferences>, noticeText?: string) => {
       void dispatchEvent({
         type: 'PREFERENCE_UPDATED',
         timestamp: clockRef.current,
         partial,
       });
+      if (noticeText) setPreferenceNotice(noticeText);
     },
     [dispatchEvent],
   );
@@ -529,30 +699,64 @@ export function useAttuneStore() {
         timestamp: clockRef.current,
         timezone,
       });
+      setPreferenceNotice(`Timezone updated to ${timezone}.`);
     },
     [dispatchEvent],
   );
+
+  const resetAllDemoData = useCallback(() => {
+    cachedRemoteExtractionRef.current = null;
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(STORAGE_KEY);
+    }
+    const fresh = buildScenarioSnapshot(SCENARIO_LIBRARY[0].id, true, 'my_space');
+    stateRef.current = fresh.simulation;
+    clockRef.current = fresh.clockIso;
+    setSimulation(fresh.simulation);
+    setClockIso(fresh.clockIso);
+    setActiveScenarioId(fresh.activeScenarioId);
+    setPlayback(fresh.playback);
+    setLastChangeSummary(fresh.lastChangeSummary);
+    setAppView('entry');
+    setPreferenceNotice(null);
+  }, []);
 
   const analytics = computeProductAnalytics(simulation, clockIso);
   const strategyComparison = compareOrchestrationStrategies(simulation, clockIso);
 
   return {
-    activeTab,
-    setActiveTab,
+    appView,
+    setAppView,
+    productMode,
+    setProductMode,
+    mySpaceTab,
+    setMySpaceTab,
+    behindTab,
+    setBehindTab,
+    sidePeekOpen,
+    setSidePeekOpen,
+    reviewerToolbarOpen,
+    setReviewerToolbarOpen,
+    highlightedActivityId,
+    setHighlightedActivityId,
+    preferenceNotice,
+    setPreferenceNotice,
     simulation,
     clockIso,
     activeScenarioId,
     playback,
+    lastChangeSummary,
     extractionModePref,
     setExtractionModePref,
     requestStatus,
     analytics,
     strategyComparison,
     loadScenario,
+    completeOnboarding,
+    createNewUserInstant,
     resetPlayback,
     stepNextEvent,
     togglePlayback,
-    createNewUser,
     advanceMinutes,
     advanceHours,
     setCustomClockIso,
@@ -563,5 +767,6 @@ export function useAttuneStore() {
     updateConsent,
     updatePreferences,
     updateTimezone,
+    resetAllDemoData,
   };
 }

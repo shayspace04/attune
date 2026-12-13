@@ -71,9 +71,16 @@ function hasMatchingCompletedActivity(
 
   if (activityCompleted) return true;
 
-  // Also honour conversational completion statements ("I've already finished today's reflection")
+  // Also honour conversational completion statements ("I've already finished today's reflection"),
+  // unless an explicit reminder was specifically requested for a future calendar day after that note.
+  const isFutureDayRequest =
+    !opportunity.isOptionalNudge &&
+    !isSameCalendarDay(opportunity.earliestEligibleAt, evaluatedAt, timeZone);
+
   return signals.some((sig) => {
     if (sig.signalType !== 'completed_exercise') return false;
+    if (isFutureDayRequest && !sig.isExplicit) return false;
+    if (isFutureDayRequest && parseIsoMs(sig.timestamp) < createdMs) return false;
     if (!isSameCalendarDay(sig.timestamp, evaluatedAt, timeZone)) return false;
     return (
       matchesTopic(sig.extractedValue, opportunity.activityHint) ||
