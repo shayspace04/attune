@@ -279,7 +279,7 @@ export function DecisionsScreen({
         <button
           type="button"
           onClick={() => setShowAdvanced((v) => !v)}
-          className="w-full flex items-center justify-between text-xs font-semibold text-[#254A42]"
+          className="w-full py-1.5 flex items-center justify-between text-xs font-semibold text-[#254A42]"
         >
           <span>Advanced technical details (semantic provider, thresholds &amp; raw codes)</span>
           {showAdvanced ? (

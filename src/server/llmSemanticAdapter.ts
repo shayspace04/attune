@@ -30,6 +30,7 @@ export interface LlmAdapterOptions {
   env?: LlmAdapterEnv;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  maxTokens?: number;
   fallbackPolicy?: 'local_fallback' | 'abstain';
 }
 
@@ -225,7 +226,7 @@ export async function extractWithOpenAiCompatibleAdapter(
       body: JSON.stringify({
         model,
         temperature: 0,
-        max_tokens: 600,
+        max_tokens: options.maxTokens ?? 2048,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },

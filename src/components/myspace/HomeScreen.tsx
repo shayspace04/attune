@@ -156,9 +156,11 @@ export function HomeScreen({
           {upcomingScheduled.length > 0 ? (
             <div className="space-y-2">
               {upcomingScheduled.slice(0, 2).map((opp) => (
-                <div
+                <button
                   key={opp.id}
-                  className="rounded-xl border border-[#E4DFD3] bg-white p-3 text-xs space-y-0.5"
+                  type="button"
+                  onClick={() => onNavigateTab('inbox')}
+                  className="w-full text-left rounded-xl border border-[#E4DFD3] bg-white p-3 text-xs space-y-0.5 transition hover:border-[#9CB9A3] hover:bg-[#F7F5EF]"
                 >
                   <div className="font-semibold text-[#254A42]">
                     {humanCategoryLabel(opp.category)}
@@ -171,7 +173,7 @@ export function HomeScreen({
                       ? `Planned for ${formatLocalDateTime(opp.scheduledFor, tz)}`
                       : 'Waiting for a comfortable window'}
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           ) : (

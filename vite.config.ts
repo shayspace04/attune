@@ -28,6 +28,13 @@ function localApiMiddlewarePlugin(): Plugin {
                 LLM_API_KEY: env.LLM_API_KEY || process.env.LLM_API_KEY,
                 LLM_BASE_URL: env.LLM_BASE_URL || process.env.LLM_BASE_URL,
                 LLM_MODEL: env.LLM_MODEL || process.env.LLM_MODEL,
+                LIVE_AI_ENABLED: env.LIVE_AI_ENABLED || process.env.LIVE_AI_ENABLED,
+                UPSTASH_REDIS_REST_URL:
+                  env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_REDIS_REST_URL,
+                UPSTASH_REDIS_REST_TOKEN:
+                  env.UPSTASH_REDIS_REST_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN,
+                ALLOW_UNSHARED_PUBLIC_LIVE_AI:
+                  env.ALLOW_UNSHARED_PUBLIC_LIVE_AI || process.env.ALLOW_UNSHARED_PUBLIC_LIVE_AI,
               },
               req.socket?.remoteAddress ?? 'vite-dev-client',
             );

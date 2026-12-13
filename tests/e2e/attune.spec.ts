@@ -282,11 +282,25 @@ test.describe('ATTUNE Product Redesign — Full Walkthrough, Live Intelligence &
     await expect(page.getByText('CONCURRENT_SECOND Please stop sending me reminders.')).toBeVisible();
   });
 
-  test('Responsive viewports (390x844 Mobile & 768x1024 Tablet) with zero horizontal overflow', async ({
+  test('Responsive viewports (360x740, 390x844 Mobile, 768x1024 Tablet, 1440x900 Desktop) with zero horizontal overflow & reduced motion', async ({
     page,
   }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
     await page.goto('/');
     await page.getByRole('button', { name: /jump straight into Mira/i }).click();
+
+    // Desktop 1440x900
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await checkNoHorizontalOverflow(page);
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/redesign_18_desktop_1440.png`, fullPage: false });
+
+    // Small Mobile 360x740
+    await page.setViewportSize({ width: 360, height: 740 });
+    await expect(page.getByRole('navigation', { name: 'Mobile My Space navigation' })).toBeVisible();
+    await checkNoHorizontalOverflow(page);
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/redesign_19_mobile_360.png`, fullPage: false });
 
     // Mobile 390x844
     await page.setViewportSize({ width: 390, height: 844 });
@@ -303,11 +317,13 @@ test.describe('ATTUNE Product Redesign — Full Walkthrough, Live Intelligence &
     await checkNoHorizontalOverflow(page);
     await page.screenshot({ path: `${SCREENSHOT_DIR}/redesign_15_mobile_decisions.png`, fullPage: true });
 
-    // Tablet 768x1024
+    // Tablet 768x1024 + reduced-motion media emulation
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 768, height: 1024 });
     await page.getByRole('navigation', { name: 'Behind the Nudge navigation' }).getByRole('button', { name: 'Journey Studio' }).click();
     await checkNoHorizontalOverflow(page);
     await page.screenshot({ path: `${SCREENSHOT_DIR}/redesign_16_tablet_journey_studio.png`, fullPage: true });
+    expect(errors).toEqual([]);
   });
 
   test('Complete button-by-button functional sweep & unseen live conversation verification', async ({
@@ -316,9 +332,11 @@ test.describe('ATTUNE Product Redesign — Full Walkthrough, Live Intelligence &
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto('/');
 
-    // Onboarding Back & Skip buttons
+    // Onboarding Exit setup & Step 1 blank validation
     await page.getByRole('button', { name: 'Enter My Space' }).click();
-    await page.getByRole('button', { name: 'Back' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByRole('alert')).toContainText('Please enter a fictional display name');
+    await page.getByRole('button', { name: 'Exit setup' }).click();
     await expect(page.getByRole('heading', { name: 'ATTUNE' })).toBeVisible();
 
     // Jump straight into Mira's space -> Home controls
@@ -330,7 +348,7 @@ test.describe('ATTUNE Product Redesign — Full Walkthrough, Live Intelligence &
     await page.getByRole('button', { name: 'Not helpful' }).first().click();
     await page.getByRole('button', { name: 'More options' }).first().click();
     await page.getByRole('button', { name: 'Not now' }).first().click();
-    await expect(page.getByText(/spaced out reminders/i)).toBeVisible();
+    await expect(page.getByText(/spaced out optional reminders \(36h cooldown\) without rescheduling/i)).toBeVisible();
     await page.getByRole('button', { name: 'More options' }).first().click();
     await page.getByRole('button', { name: 'Remind me less often' }).first().click();
     await expect(page.getByText(/remind you less often/i)).toBeVisible();
@@ -413,5 +431,72 @@ test.describe('ATTUNE Product Redesign — Full Walkthrough, Live Intelligence &
     await page.getByRole('navigation', { name: 'My Space navigation' }).getByRole('button', { name: 'You' }).click();
     await page.getByRole('button', { name: 'Reset demo data' }).click();
     await expect(page.getByText('Support that listens before it acts.')).toBeVisible();
+  });
+
+  test('Exhaustive Journeys: tentative confirmation prompt, competing Elena nudges, Noah/Priya state isolation & validation', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/');
+
+    // 1. Competing opportunities scenario (Elena): verify higher relevance wins & lower priority defers
+    await page.getByRole('button', { name: 'Explore a Demo Journey' }).click();
+    await page.getByRole('button', { name: 'Open Space' }).nth(4).click(); // Scenario E: Elena
+    await expect(page.getByRole('heading', { name: /Elena/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Behind the Nudge', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Behind the Nudge navigation' }).getByRole('button', { name: 'Support Opportunities' }).click();
+    await expect(page.getByText(/Delivered|Scheduled/i).first()).toBeVisible();
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/redesign_21_competing_opportunities.png`, fullPage: true });
+
+    // 2. Notification fatigue (Priya, Scenario C) & Quiet user (Noah, Scenario B): verify isolation across user switches
+    await page.getByRole('navigation', { name: 'Behind the Nudge navigation' }).getByRole('button', { name: 'Journey Studio' }).click();
+    await page.getByRole('button', { name: 'Open Space' }).nth(1).click(); // Noah
+    await expect(page.getByRole('heading', { name: /Noah/ })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Behind the Nudge', exact: true }).click();
+    await page.getByRole('button', { name: 'Open Space' }).nth(2).click(); // Priya
+    await expect(page.getByRole('heading', { name: /Priya/ })).toBeVisible();
+
+    // 3. Inline validation on Journey Studio Quick Create & custom timestamp jump
+    await page.getByRole('button', { name: 'Behind the Nudge', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Behind the Nudge navigation' }).getByRole('button', { name: 'Journey Studio' }).click();
+    await page.getByRole('button', { name: 'Quick create custom user' }).click();
+    await page.getByRole('button', { name: 'Create User' }).click();
+    await expect(page.getByRole('alert')).toContainText('Please enter a fictional display name.');
+
+    await page.getByLabel('Quick user display name').fill('Sora');
+    await page.getByRole('button', { name: 'Create User' }).click();
+    await expect(page.getByRole('button', { name: "Open Sora's Space" })).toBeVisible();
+
+    // 4. Tentative statement via Keyboard Enter -> Confirmation prompt ("Yes, set a reminder") -> Home card clickable
+    await page.getByRole('button', { name: "Open Sora's Space" }).click();
+    await page.getByRole('navigation', { name: 'My Space navigation' }).getByRole('button', { name: 'Talk' }).click();
+    await page.getByLabel(/Synthetic data only:/i).check();
+    const composer = page.getByLabel('Conversation message input');
+    await composer.focus();
+    await composer.fill('Maybe I will try journaling sometime.');
+    await composer.press('Enter');
+    await expect(page.getByRole('button', { name: /Sending/i })).toBeHidden({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: 'Yes, set a reminder' })).toBeVisible();
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/redesign_20_tentative_confirmation.png`, fullPage: true });
+
+    await page.getByRole('button', { name: 'Yes, set a reminder' }).click();
+    await expect(page.getByRole('navigation', { name: 'My Space navigation' }).getByRole('button', { name: 'Home' })).toBeVisible();
+    await page.getByRole('navigation', { name: 'My Space navigation' }).getByRole('button', { name: 'Home' }).click();
+    const upcomingBtn = page.getByRole('button', { name: /Upcoming reminder/i }).first();
+    if (await upcomingBtn.isVisible()) {
+      await upcomingBtn.click();
+      await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
+    }
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
   });
 });

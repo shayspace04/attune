@@ -67,7 +67,7 @@ export function EntryScreen({
                 <button
                   type="button"
                   onClick={onEnterMiraSpace}
-                  className="text-xs font-medium text-[#4D6C65] underline decoration-[#9CB9A3] underline-offset-4 hover:text-[#254A42]"
+                  className="inline-flex items-center rounded-xl px-2 py-2 text-xs font-medium text-[#4D6C65] underline decoration-[#9CB9A3] underline-offset-4 hover:bg-[#EBF2EC] hover:text-[#254A42]"
                 >
                   Or jump straight into Mira&apos;s existing space
                 </button>

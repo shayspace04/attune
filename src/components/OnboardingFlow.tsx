@@ -56,6 +56,7 @@ export function OnboardingFlow({ onComplete, onCancelToEntry }: OnboardingFlowPr
   const [selectedQuietId, setSelectedQuietId] = useState('standard');
   // Must NEVER be preselected
   const [notificationConsent, setNotificationConsent] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
 
   const toggleInterest = (id: string) => {
     setSelectedInterestIds((prev) =>
@@ -90,9 +91,9 @@ export function OnboardingFlow({ onComplete, onCancelToEntry }: OnboardingFlowPr
           <button
             type="button"
             onClick={onCancelToEntry}
-            className="hover:text-[#254A42] underline underline-offset-4"
+            className="rounded-lg px-2 py-1.5 hover:bg-[#EBF2EC] hover:text-[#254A42] underline underline-offset-4"
           >
-            Back
+            Exit setup
           </button>
           <span className="font-medium">Step {step} of 4</span>
         </div>
@@ -128,10 +129,18 @@ export function OnboardingFlow({ onComplete, onCancelToEntry }: OnboardingFlowPr
                   id="onb-name"
                   type="text"
                   value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
+                  onChange={(e) => {
+                    setDisplayName(e.target.value);
+                    if (nameError) setNameError(null);
+                  }}
                   placeholder="e.g. Jordan"
                   className="w-full rounded-xl border border-[#D8D1C4] bg-white px-3.5 py-2.5 text-sm text-[#254A42] focus:border-[#254A42] focus:outline-none"
                 />
+                {nameError && (
+                  <p role="alert" className="mt-1.5 text-xs text-[#7A3529]">
+                    {nameError}
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="onb-tz" className="block text-xs font-medium text-[#254A42] mb-1">
@@ -154,7 +163,14 @@ export function OnboardingFlow({ onComplete, onCancelToEntry }: OnboardingFlowPr
             <div className="flex justify-end pt-2">
               <button
                 type="button"
-                onClick={() => setStep(2)}
+                onClick={() => {
+                  if (!displayName.trim()) {
+                    setNameError('Please enter a fictional display name to continue.');
+                    return;
+                  }
+                  setNameError(null);
+                  setStep(2);
+                }}
                 className="rounded-xl bg-[#254A42] px-5 py-2.5 text-sm font-medium text-[#F7F5EF] hover:bg-[#1B3832]"
               >
                 Continue
@@ -310,6 +326,7 @@ export function OnboardingFlow({ onComplete, onCancelToEntry }: OnboardingFlowPr
             <label className="flex items-start gap-3 rounded-2xl border border-[#D8D1C4] bg-white p-4 cursor-pointer">
               <input
                 type="checkbox"
+                aria-label="Allow optional personalised reminders"
                 checked={notificationConsent}
                 onChange={(e) => setNotificationConsent(e.target.checked)}
                 className="mt-1 h-4 w-4 accent-[#254A42]"

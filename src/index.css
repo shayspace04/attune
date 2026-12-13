@@ -24,6 +24,24 @@
   h1, h2, h3, h4 {
     font-family: 'DM Sans', 'Manrope', ui-sans-serif, system-ui, sans-serif;
   }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #254A42;
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-gentle-breathe {
+    animation: none !important;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
 }
 
 @keyframes gentle-breathe {

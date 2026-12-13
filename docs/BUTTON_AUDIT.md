@@ -1,6 +1,8 @@
 # ATTUNE — Button-by-Button Functional Interaction Audit
 
-Verified in **Playwright Chromium** (`tests/e2e/attune.spec.ts`) and **Vitest + jsdom** (`tests/redesignPrivacyAndFlows.test.tsx`, `tests/privacyBrowser.test.tsx`).
+Verified in **Playwright Chromium** (`tests/e2e/attune.spec.ts`) and **Vitest + jsdom** (`tests/redesignPrivacyAndFlows.test.tsx`, `tests/privacyBrowser.test.tsx`, `tests/exhaustiveAuditRegression.test.tsx`).
+
+> For the exhaustive release-candidate interaction matrix, P0–P3 defect log, live Groq/Upstash checks, and viewport counts, see **[FINAL_INTERACTION_AUDIT.md](./FINAL_INTERACTION_AUDIT.md)**.
 
 ## Summary of Fixes Found During UX & Real-Browser Audits
 
@@ -25,7 +27,7 @@ Verified in **Playwright Chromium** (`tests/e2e/attune.spec.ts`) and **Vitest + 
 | **Entry Screen** | `Enter My Space` | `onStartOnboarding` | `appView = 'onboarding'` | Opens Step 1 of guided onboarding | Pass (E2E Tests 1, 4 & Vitest) |
 | **Entry Screen** | `Explore a Demo Journey` | `onExploreDemoJourney` | `simulation`, `behind_nudge` | Loads Scenario A and enters Journey Studio | Pass (E2E Test 2) |
 | **Entry Screen** | `Or jump straight into Mira's existing space` | `onEnterMiraSpace` | `simulation`, `my_space` | Enters Mira's My Space Home directly | Pass (E2E Tests 3, 4 & Vitest) |
-| **Onboarding** | `Back` / `Skip` / `Continue` | step navigation | `step`, `selectedInterestIds` | Navigates steps 1–4; `Skip` clears selected interests | Pass (E2E Tests 1, 4 & Vitest) |
+| **Onboarding** | `Exit setup` / `Back` / `Skip` / `Continue` | step & cancel navigation | `step`, `selectedInterestIds`, `appView` | Navigates steps 1–4 cleanly; `Exit setup` returns to Entry; `Skip` clears selected interests | Pass (E2E Tests 1, 4 & Vitest) |
 | **Onboarding** | Step 4 consent checkbox | `setNotificationConsent` | `notificationConsent` | Starts unchecked (`false`); user must opt in | Pass (E2E Test 1 & Vitest) |
 | **Onboarding** | Final `Enter My Space` | `completeOnboarding` | `simulation`, `appView='app'` | Creates custom user in neutral Home state | Pass (E2E Test 1 & Vitest) |
 | **Home** | `Start a conversation` | `onNavigateTab('talk')` | `mySpaceTab` | Opens Talk composer & history | Pass (E2E Test 1) |

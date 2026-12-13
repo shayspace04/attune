@@ -164,7 +164,7 @@ export function InboxScreen({
                     <button
                       type="button"
                       onClick={() => setExpandedWhyId(isWhyOpen ? null : notif.id)}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[#4D6C65] hover:text-[#254A42]"
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-[#4D6C65] hover:bg-[#F3EFE6] hover:text-[#254A42]"
                     >
                       <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Why this reminder?</span>
@@ -196,6 +196,7 @@ export function InboxScreen({
 
                       <button
                         type="button"
+                        aria-pressed={existingFeedback.some((f) => f.type === 'helpful')}
                         onClick={() =>
                           handleFeedbackClick(
                             'helpful',
@@ -216,6 +217,7 @@ export function InboxScreen({
 
                       <button
                         type="button"
+                        aria-pressed={existingFeedback.some((f) => f.type === 'not_helpful')}
                         onClick={() =>
                           handleFeedbackClick(
                             'not_helpful',
@@ -236,9 +238,12 @@ export function InboxScreen({
 
                       <button
                         type="button"
-                        onClick={() =>
-                          onRespondNotification('dismiss', notif.id, notif.opportunityId)
-                        }
+                        onClick={() => {
+                          onRespondNotification('dismiss', notif.id, notif.opportunityId);
+                          setActionConfirm(
+                            'Notification dismissed—this does not mark the activity complete.',
+                          );
+                        }}
                         className="rounded-xl border border-[#D8D1C4] bg-white px-3 py-1.5 text-xs font-medium text-[#4D6C65] hover:bg-[#F7F5EF]"
                       >
                         Dismiss
@@ -248,7 +253,7 @@ export function InboxScreen({
                     <button
                       type="button"
                       onClick={() => setExpandedOptionsId(isOptionsOpen ? null : notif.id)}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[#4D6C65] hover:text-[#254A42]"
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-[#4D6C65] hover:bg-[#F3EFE6] hover:text-[#254A42]"
                     >
                       <span>More options</span>
                       {isOptionsOpen ? (
@@ -268,7 +273,7 @@ export function InboxScreen({
                             'not_now',
                             notif.opportunityId,
                             notif.category,
-                            'Okay—spaced out reminders for now.',
+                            'Noted—spaced out optional reminders (36h cooldown) without rescheduling this item.',
                           )
                         }
                         className="rounded-lg border border-[#D8D1C4] bg-[#F7F5EF] px-3 py-1.5 text-xs font-medium text-[#254A42] hover:bg-[#EBF2EC]"
@@ -289,20 +294,22 @@ export function InboxScreen({
                       >
                         Remind me less often
                       </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleFeedbackClick(
-                            'disable_category',
-                            notif.opportunityId,
-                            notif.category,
-                            `Turned off ${humanCategoryLabel(notif.category).toLowerCase()} reminders.`,
-                          )
-                        }
-                        className="rounded-lg border border-[#E8C9B5] bg-[#F9EFE8] px-3 py-1.5 text-xs font-medium text-[#5E3A26] hover:bg-[#F3E1D4]"
-                      >
-                        Disable {humanCategoryLabel(notif.category).toLowerCase()}
-                      </button>
+                      {notif.isOptionalNudge && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleFeedbackClick(
+                              'disable_category',
+                              notif.opportunityId,
+                              notif.category,
+                              `Turned off ${humanCategoryLabel(notif.category).toLowerCase()} reminders.`,
+                            )
+                          }
+                          className="rounded-lg border border-[#E8C9B5] bg-[#F9EFE8] px-3 py-1.5 text-xs font-medium text-[#5E3A26] hover:bg-[#F3E1D4]"
+                        >
+                          Disable {humanCategoryLabel(notif.category).toLowerCase()}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() =>

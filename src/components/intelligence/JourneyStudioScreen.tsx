@@ -55,6 +55,8 @@ export function JourneyStudioScreen({
   const [quickTz, setQuickTz] = useState('America/New_York');
   const [customIsoInput, setCustomIsoInput] = useState(clockIso.slice(0, 16));
   const [showQuickCreate, setShowQuickCreate] = useState(false);
+  const [quickError, setQuickError] = useState<string | null>(null);
+  const [clockError, setClockError] = useState<string | null>(null);
 
   const tz = simulation.user.timezone;
   const extraction = simulation.lastCycleSummary?.extractionResult;
@@ -154,7 +156,10 @@ export function JourneyStudioScreen({
                   type="text"
                   aria-label="Quick user display name"
                   value={quickName}
-                  onChange={(e) => setQuickName(e.target.value)}
+                  onChange={(e) => {
+                    setQuickName(e.target.value);
+                    if (quickError) setQuickError(null);
+                  }}
                   placeholder="Name (e.g. Alex)"
                   className="rounded-xl border border-[#D4CEC0] bg-white px-3 py-1.5 text-xs text-[#254A42]"
                 />
@@ -187,16 +192,26 @@ export function JourneyStudioScreen({
                   className="rounded-xl border border-[#D4CEC0] bg-white px-3 py-1.5 text-xs text-[#254A42]"
                 />
               </div>
+              {quickError && (
+                <p role="alert" className="text-[11px] text-[#7A3529]">
+                  {quickError}
+                </p>
+              )}
               <button
                 type="button"
                 onClick={() => {
+                  if (!quickName.trim()) {
+                    setQuickError('Please enter a fictional display name.');
+                    return;
+                  }
+                  setQuickError(null);
                   onCreateInstantUser(quickName, quickGoal, quickActivity, quickTz);
                   setQuickName('');
                   setQuickGoal('');
                   setQuickActivity('');
                   setShowQuickCreate(false);
                 }}
-                className="rounded-xl bg-[#254A42] px-4 py-1.5 text-xs font-semibold text-[#F7F5EF] hover:bg-[#1B3832]"
+                className="rounded-xl bg-[#254A42] px-4 py-2 text-xs font-semibold text-[#F7F5EF] hover:bg-[#1B3832]"
               >
                 Create User
               </button>
@@ -272,7 +287,7 @@ export function JourneyStudioScreen({
                     type="button"
                     onClick={onTogglePlayback}
                     disabled={playback.cursorIndex >= playback.events.length}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#254A42] px-2.5 py-1 text-[11px] font-semibold text-[#F7F5EF] disabled:opacity-40"
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#254A42] px-3 py-1.5 text-[11px] font-semibold text-[#F7F5EF] disabled:opacity-40"
                   >
                     {playback.isPlaying ? (
                       <>
@@ -290,7 +305,7 @@ export function JourneyStudioScreen({
                     type="button"
                     onClick={onStepNext}
                     disabled={playback.cursorIndex >= playback.events.length}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#D4CEC0] bg-[#F7F5EF] px-2.5 py-1 text-[11px] font-medium text-[#254A42] disabled:opacity-40"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#D4CEC0] bg-[#F7F5EF] px-3 py-1.5 text-[11px] font-medium text-[#254A42] disabled:opacity-40"
                   >
                     <SkipForward className="h-3 w-3" aria-hidden="true" />
                     <span>Next Event</span>
@@ -299,7 +314,7 @@ export function JourneyStudioScreen({
                     type="button"
                     onClick={onResetPlayback}
                     disabled={!playback.scenarioId}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#D4CEC0] bg-[#F7F5EF] px-2.5 py-1 text-[11px] font-medium text-[#4D6C65] disabled:opacity-40"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#D4CEC0] bg-[#F7F5EF] px-3 py-1.5 text-[11px] font-medium text-[#4D6C65] disabled:opacity-40"
                   >
                     <RotateCcw className="h-3 w-3" aria-hidden="true" />
                     <span>Reset</span>
@@ -352,17 +367,33 @@ export function JourneyStudioScreen({
                   type="datetime-local"
                   aria-label="Custom simulated UTC timestamp"
                   value={customIsoInput}
-                  onChange={(e) => setCustomIsoInput(e.target.value)}
-                  className="rounded-xl border border-[#D4CEC0] bg-white px-2.5 py-1 text-xs text-[#254A42]"
+                  onChange={(e) => {
+                    setCustomIsoInput(e.target.value);
+                    if (clockError) setClockError(null);
+                  }}
+                  className="rounded-xl border border-[#D4CEC0] bg-white px-2.5 py-1.5 text-xs text-[#254A42]"
                 />
                 <button
                   type="button"
-                  onClick={() => onSetCustomClock(`${customIsoInput}:00.000Z`)}
-                  className="rounded-xl border border-[#9CB9A3] bg-[#EBF2EC] px-3 py-1 text-xs font-medium text-[#254A42] hover:bg-[#DCE9DF]"
+                  onClick={() => {
+                    const candidateIso = `${customIsoInput}:00.000Z`;
+                    if (!customIsoInput || Number.isNaN(Date.parse(candidateIso))) {
+                      setClockError('Please select a valid date and time.');
+                      return;
+                    }
+                    setClockError(null);
+                    onSetCustomClock(candidateIso);
+                  }}
+                  className="rounded-xl border border-[#9CB9A3] bg-[#EBF2EC] px-3 py-1.5 text-xs font-medium text-[#254A42] hover:bg-[#DCE9DF]"
                 >
                   Jump to time
                 </button>
               </div>
+              {clockError && (
+                <p role="alert" className="text-[11px] text-[#7A3529]">
+                  {clockError}
+                </p>
+              )}
             </div>
 
             {requestStatus.phase === 'loading' && (

@@ -41,11 +41,11 @@ function checkRateLimit(clientKey: string, nowMs: number): boolean {
 async function checkSharedUpstashRateLimit(
   env: LlmAdapterEnv,
   clientKey: string,
-): Promise<{ allowed: boolean; reason?: string }> {
+): Promise<{ status: 'allowed' | 'limited' | 'unavailable'; reason?: string }> {
   const url = env.UPSTASH_REDIS_REST_URL?.trim();
   const token = env.UPSTASH_REDIS_REST_TOKEN?.trim();
   if (!url || !token) {
-    return { allowed: true };
+    return { status: 'allowed' };
   }
 
   const dayBucket = new Date().toISOString().slice(0, 10);
@@ -61,14 +61,17 @@ async function checkSharedUpstashRateLimit(
       },
       body: JSON.stringify([
         ['INCR', `attune:rl:ip:${safeClient}:${minuteBucket}`],
-        ['EXPIRE', `attune:rl:ip:${safeClient}:${minuteBucket}`, 120],
+        ['EXPIRE', `attune:rl:ip:${safeClient}:${minuteBucket}`, 120, 'NX'],
         ['INCR', `attune:rl:global:${dayBucket}`],
-        ['EXPIRE', `attune:rl:global:${dayBucket}`, 90_000],
+        ['EXPIRE', `attune:rl:global:${dayBucket}`, 90_000, 'NX'],
       ]),
     });
 
     if (!pipelineRes.ok) {
-      return { allowed: false, reason: `Shared limiter check returned HTTP ${pipelineRes.status}.` };
+      return {
+        status: 'unavailable',
+        reason: `Shared quota store returned HTTP ${pipelineRes.status}; falling back cleanly without calling external AI.`,
+      };
     }
 
     const results = (await pipelineRes.json()) as Array<{ result?: number }>;
@@ -76,14 +79,17 @@ async function checkSharedUpstashRateLimit(
     const globalCount = Number(results?.[2]?.result ?? 0);
 
     if (ipCount > RATE_LIMIT_MAX_REQUESTS) {
-      return { allowed: false, reason: 'Per-client shared rate limit exceeded.' };
+      return { status: 'limited', reason: 'Per-client shared rate limit exceeded.' };
     }
     if (globalCount > GLOBAL_DAILY_MAX_REQUESTS) {
-      return { allowed: false, reason: 'Daily public demonstration AI quota reached.' };
+      return { status: 'limited', reason: 'Daily public demonstration AI quota reached.' };
     }
-    return { allowed: true };
+    return { status: 'allowed' };
   } catch {
-    return { allowed: false, reason: 'Shared quota store unreachable.' };
+    return {
+      status: 'unavailable',
+      reason: 'Shared quota store unreachable; running cleanly in local mode without calling external AI.',
+    };
   }
 }
 
@@ -238,12 +244,22 @@ export async function handleExtractContextHttp(
 
   if (hasSharedLimiter && env.LLM_API_KEY?.trim()) {
     const sharedCheck = await checkSharedUpstashRateLimit(env, clientKey);
-    if (!sharedCheck.allowed) {
+    if (sharedCheck.status === 'limited') {
       return {
         statusCode: 429,
         payload: {
           error: sharedCheck.reason ?? 'Shared demonstration rate limit exceeded.',
         },
+      };
+    }
+    if (sharedCheck.status === 'unavailable') {
+      return {
+        statusCode: 200,
+        payload: buildPublicSafeguardFallback(
+          events,
+          bodyObj.evaluatedAt,
+          sharedCheck.reason ?? 'Shared quota store unavailable; using bounded local fallback.',
+        ),
       };
     }
   }
@@ -259,9 +275,18 @@ export async function handleExtractContextHttp(
 }
 
 function getClientKey(req: VercelLikeRequest): string {
+  // Prefer edge/proxy-verified client headers over spoofable leftmost X-Forwarded-For values
+  const vercelForwarded = req.headers?.['x-vercel-forwarded-for'];
+  if (typeof vercelForwarded === 'string' && vercelForwarded.trim()) {
+    return vercelForwarded.split(',').at(-1)!.trim();
+  }
+  const realIp = req.headers?.['x-real-ip'];
+  if (typeof realIp === 'string' && realIp.trim()) {
+    return realIp.trim();
+  }
   const forwarded = req.headers?.['x-forwarded-for'];
   if (typeof forwarded === 'string' && forwarded.trim()) {
-    return forwarded.split(',')[0].trim();
+    return forwarded.split(',').at(-1)!.trim();
   }
   return req.socket?.remoteAddress ?? 'vercel-client';
 }

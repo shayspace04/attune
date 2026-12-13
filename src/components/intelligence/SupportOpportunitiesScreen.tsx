@@ -121,7 +121,7 @@ export function SupportOpportunitiesScreen({
                   <button
                     type="button"
                     onClick={() => setExpandedId(isOpen ? null : opp.id)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[#4D6C65] hover:text-[#254A42]"
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-[#4D6C65] hover:bg-[#F3EFE6] hover:text-[#254A42]"
                   >
                     <span>{isOpen ? 'Hide technical details' : 'Technical details & provenance'}</span>
                     {isOpen ? (

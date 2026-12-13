@@ -58,7 +58,18 @@ function hasMatchingCompletedActivity(
       return false;
     }
     if (act.relatedCategory && act.relatedCategory === opportunity.category) {
-      return true;
+      const oppHasSpecificTopic = Boolean(opportunity.associatedGoal || opportunity.activityHint);
+      const actHasSpecificTopic = Boolean(act.associatedGoal || act.activityName);
+      if (!oppHasSpecificTopic || !actHasSpecificTopic) {
+        return true;
+      }
+      if (
+        matchesTopic(act.associatedGoal, opportunity.associatedGoal) ||
+        matchesTopic(act.activityName, opportunity.activityHint)
+      ) {
+        return true;
+      }
+      return false;
     }
     if (matchesTopic(act.associatedGoal, opportunity.associatedGoal)) {
       return true;

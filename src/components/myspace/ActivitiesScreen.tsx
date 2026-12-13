@@ -78,22 +78,49 @@ function formatTimer(seconds: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+function mapHintToActivityKey(hint: string | null | undefined): ActivityTemplate['key'] | null {
+  if (!hint) return null;
+  const lower = hint.toLowerCase();
+  if (lower.includes('journal') || lower.includes('reflect')) return 'reflection';
+  if (lower.includes('pause') || lower.includes('ground') || lower.includes('quiet')) return 'pause';
+  if (lower.includes('breath') || lower.includes('wind') || lower.includes('stretch')) return 'breathing';
+  return 'breathing';
+}
+
 export function ActivitiesScreen({
   simulation,
   highlightedActivityId,
   onClearHighlight,
   onLogActivity,
 }: ActivitiesScreenProps) {
-  const [activeKey, setActiveKey] = useState<ActivityTemplate['key'] | null>(() => {
-    if (!highlightedActivityId) return null;
-    const lower = highlightedActivityId.toLowerCase();
-    if (lower.includes('journal') || lower.includes('reflect')) return 'reflection';
-    if (lower.includes('pause')) return 'pause';
-    return 'breathing';
-  });
+  const [prevHighlight, setPrevHighlight] = useState<string | null>(highlightedActivityId);
+  const initialMapped = mapHintToActivityKey(highlightedActivityId);
+  const [activeKey, setActiveKey] = useState<ActivityTemplate['key'] | null>(initialMapped);
   const [isRunning, setIsRunning] = useState(false);
-  const [remainingSeconds, setRemainingSeconds] = useState<number>(120);
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(() => {
+    const tpl = ACTIVITIES.find((a) => a.key === initialMapped);
+    return tpl ? tpl.durationSeconds : 120;
+  });
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
+  const [completionLockKey, setCompletionLockKey] = useState<string | null>(null);
+
+  if (highlightedActivityId !== prevHighlight) {
+    setPrevHighlight(highlightedActivityId);
+    const mapped = mapHintToActivityKey(highlightedActivityId);
+    if (mapped) {
+      const tpl = ACTIVITIES.find((a) => a.key === mapped);
+      setActiveKey(mapped);
+      if (tpl) setRemainingSeconds(tpl.durationSeconds);
+      setIsRunning(false);
+      setCompletionLockKey(null);
+    }
+  }
+
+  useEffect(() => {
+    if (highlightedActivityId) {
+      onClearHighlight();
+    }
+  }, [highlightedActivityId, onClearHighlight]);
 
   const activeTemplate = ACTIVITIES.find((a) => a.key === activeKey) ?? null;
 
@@ -122,6 +149,7 @@ export function ActivitiesScreen({
 
   const handleStart = (tpl: ActivityTemplate) => {
     onClearHighlight();
+    setCompletionLockKey(null);
     setFeedbackBanner(null);
     setActiveKey(tpl.key);
     setRemainingSeconds(tpl.durationSeconds);
@@ -134,6 +162,10 @@ export function ActivitiesScreen({
   };
 
   const handleComplete = (tpl: ActivityTemplate) => {
+    if (completionLockKey === `${tpl.key}:${simulation.activityEvents.length}`) {
+      return;
+    }
+    setCompletionLockKey(`${tpl.key}:${simulation.activityEvents.length}`);
     setIsRunning(false);
     setActiveKey(null);
     const hadScheduled = simulation.opportunities.some((o) => o.status === 'SCHEDULED');

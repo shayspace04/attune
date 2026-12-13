@@ -84,9 +84,20 @@ export function computeProductAnalytics(
     return days >= 0 && days < 7;
   }).length;
 
-  // Deduplicate feedback per (opportunityId || id, type) to avoid double counting on replay
+  // Deduplicate feedback cleanly:
+  // - Polarity votes (`helpful` / `not_helpful`) on the same opportunityId supersede earlier votes.
+  // - Other actions deduplicate per (opportunityId || id, type).
+  const latestPolarityByOpp = new Map<string, string>();
+  for (const f of state.feedbackEvents) {
+    if (f.opportunityId && (f.type === 'helpful' || f.type === 'not_helpful')) {
+      latestPolarityByOpp.set(f.opportunityId, f.id);
+    }
+  }
   const seenFeedback = new Set<string>();
   const uniqueFeedback = state.feedbackEvents.filter((f) => {
+    if (f.opportunityId && (f.type === 'helpful' || f.type === 'not_helpful')) {
+      return latestPolarityByOpp.get(f.opportunityId) === f.id;
+    }
     const key = `${f.opportunityId ?? f.id}::${f.type}`;
     if (seenFeedback.has(key)) return false;
     seenFeedback.add(key);

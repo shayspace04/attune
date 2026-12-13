@@ -232,10 +232,10 @@ export function selectFocusOpportunity(
   }
 
   return [...simulation.opportunities].sort((a, b) => {
+    const rankDiff = STATUS_FOCUS_RANK[b.status] - STATUS_FOCUS_RANK[a.status];
+    if (rankDiff !== 0) return rankDiff;
     const aTime = a.decisionHistory.at(-1)?.evaluatedAt ?? a.createdAt;
     const bTime = b.decisionHistory.at(-1)?.evaluatedAt ?? b.createdAt;
-    const timeDiff = Date.parse(bTime) - Date.parse(aTime);
-    if (timeDiff !== 0) return timeDiff;
-    return STATUS_FOCUS_RANK[b.status] - STATUS_FOCUS_RANK[a.status];
+    return Date.parse(bTime) - Date.parse(aTime);
   })[0];
 }

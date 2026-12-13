@@ -55,18 +55,31 @@ export function processFeedback(
   state: SimulationState,
   feedback: FeedbackEvent,
 ): SimulationState {
-  // Prevent double-counting identical feedback on the exact same opportunity
+  // Prevent double-counting identical feedback and supersede opposite polarity on the same opportunity
+  const isPolarityVote = feedback.type === 'helpful' || feedback.type === 'not_helpful';
+  const filteredBase =
+    feedback.opportunityId !== undefined && isPolarityVote
+      ? state.feedbackEvents.filter(
+          (existing) =>
+            !(
+              existing.opportunityId === feedback.opportunityId &&
+              (existing.type === 'helpful' || existing.type === 'not_helpful')
+            ),
+        )
+      : state.feedbackEvents;
+
   const alreadyRecordedForOpportunity =
+    !isPolarityVote &&
     feedback.opportunityId !== undefined &&
-    state.feedbackEvents.some(
+    filteredBase.some(
       (existing) =>
         existing.opportunityId === feedback.opportunityId &&
         existing.type === feedback.type,
     );
 
   const nextFeedbackEvents = alreadyRecordedForOpportunity
-    ? state.feedbackEvents
-    : [...state.feedbackEvents, feedback];
+    ? filteredBase
+    : [...filteredBase, feedback];
   let nextPreferences = { ...state.preferences };
   let nextConsent = { ...state.consent };
   let nextNotificationEvents = [...state.notificationEvents];

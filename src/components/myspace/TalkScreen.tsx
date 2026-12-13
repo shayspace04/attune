@@ -317,7 +317,7 @@ export function TalkScreen({
                   });
                   setShowFeelings(false);
                 }}
-                className="rounded-full bg-[#DCD8EC]/70 px-3 py-1 text-xs font-medium text-[#254A42] hover:bg-[#DCD8EC]"
+                className="rounded-full bg-[#DCD8EC]/70 px-3 py-1.5 text-xs font-medium text-[#254A42] hover:bg-[#DCD8EC]"
               >
                 {tag}
               </button>

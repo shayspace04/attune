@@ -136,7 +136,7 @@ ATTUNE runs cleanly offline with zero credentials using a limited lexical baseli
    LLM_BASE_URL=https://api.groq.com/openai/v1
    LLM_MODEL=openai/gpt-oss-120b
    ```
-3. **Public Deployment Quota Safeguards:** `api/extract-context.ts` enforces POST-only, 16 KB max request size, 12s timeout, `max_tokens: 600`, privacy validation, and per-client rate limiting. On multi-instance Vercel (`VERCEL=1`), ATTUNE **fails closed to quota-protected local mode** unless shared Upstash Redis limits (`UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`) are configured or `LIVE_AI_ENABLED=false` is explicitly set.
+3. **Public Deployment Quota Safeguards:** `api/extract-context.ts` enforces POST-only, 16 KB max request size, 12s timeout, `max_tokens: 2048`, privacy validation, and trusted-edge IP + Upstash Redis rate limiting (`30/min per IP`, `150/day global`). On multi-instance Vercel (`VERCEL=1`), ATTUNE **fails closed to quota-protected local mode** unless shared Upstash Redis limits (`UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`) are configured (and fails closed if Upstash is unavailable) or `LIVE_AI_ENABLED=false` is explicitly set.
 
 ---
 
@@ -147,6 +147,7 @@ ATTUNE runs cleanly offline with zero credentials using a limited lexical baseli
 - [AI Usage Disclosure & Validation Split](docs/AI_USAGE_DISCLOSURE.md)
 - [Product Assumptions & Defaults](docs/ASSUMPTIONS.md)
 - [Video Demo Walkthrough](docs/DEMO_WALKTHROUGH.md)
+- [Final Interaction & Journey Audit](docs/FINAL_INTERACTION_AUDIT.md)
 - [Button-by-Button Functional Audit](docs/BUTTON_AUDIT.md)
 - [Decision Policy & Scoring](docs/DECISION_POLICY.md) • [Privacy & Safety](docs/PRIVACY_AND_SAFETY.md) • [Semantic Intelligence](docs/SEMANTIC_INTELLIGENCE.md)
 

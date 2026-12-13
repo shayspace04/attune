@@ -118,21 +118,21 @@ export function ReviewerToolbar({
               <button
                 type="button"
                 onClick={() => onAdvanceHours(1)}
-                className="rounded-lg border border-[#D4CEC0] bg-white px-2.5 py-1 font-medium hover:bg-[#EBF2EC]"
+                className="rounded-lg border border-[#D4CEC0] bg-white px-2.5 py-1.5 font-medium hover:bg-[#EBF2EC]"
               >
                 +1h
               </button>
               <button
                 type="button"
                 onClick={() => onAdvanceHours(6)}
-                className="rounded-lg border border-[#D4CEC0] bg-white px-2.5 py-1 font-medium hover:bg-[#EBF2EC]"
+                className="rounded-lg border border-[#D4CEC0] bg-white px-2.5 py-1.5 font-medium hover:bg-[#EBF2EC]"
               >
                 +6h
               </button>
               <button
                 type="button"
                 onClick={() => onAdvanceHours(24)}
-                className="rounded-lg border border-[#D4CEC0] bg-white px-2.5 py-1 font-medium hover:bg-[#EBF2EC]"
+                className="rounded-lg border border-[#D4CEC0] bg-white px-2.5 py-1.5 font-medium hover:bg-[#EBF2EC]"
               >
                 +24h
               </button>
@@ -140,7 +140,7 @@ export function ReviewerToolbar({
               <button
                 type="button"
                 onClick={onOpenDecisionTrace}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#9CB9A3] bg-[#EBF2EC] px-2.5 py-1 font-medium text-[#254A42] hover:bg-[#DCE9DF]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#9CB9A3] bg-[#EBF2EC] px-2.5 py-1.5 font-medium text-[#254A42] hover:bg-[#DCE9DF]"
               >
                 <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>
@@ -153,7 +153,7 @@ export function ReviewerToolbar({
               <button
                 type="button"
                 onClick={onResetJourney}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#D4CEC0] bg-white px-2.5 py-1 font-medium text-[#4D6C65] hover:bg-[#F9EFE8]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#D4CEC0] bg-white px-2.5 py-1.5 font-medium text-[#4D6C65] hover:bg-[#F9EFE8]"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Reset</span>

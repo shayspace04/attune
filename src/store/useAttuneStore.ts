@@ -476,9 +476,23 @@ export function useAttuneStore() {
   );
 
   const resetPlayback = useCallback(() => {
-    if (!playback.scenarioId) return;
-    loadScenario(playback.scenarioId, false);
-  }, [loadScenario, playback.scenarioId]);
+    if (playback.scenarioId) {
+      loadScenario(playback.scenarioId, false);
+      return;
+    }
+    if (playback.baseState) {
+      cachedRemoteExtractionRef.current = null;
+      const base = sanitizeSimulationState(playback.baseState);
+      stateRef.current = base;
+      clockRef.current = base.user.createdAt;
+      setSimulation(base);
+      setClockIso(base.user.createdAt);
+      setPlayback((prev) => ({ ...prev, cursorIndex: 0, isPlaying: false }));
+      setLastChangeSummary(`Reset ${base.user.displayName}'s session to initial state`);
+      setPreferenceNotice(null);
+      setRequestStatus({ phase: 'idle', message: null, latencyMs: null });
+    }
+  }, [loadScenario, playback.baseState, playback.scenarioId]);
 
   const stepNextEvent = useCallback(() => {
     setPlayback((prev) => {

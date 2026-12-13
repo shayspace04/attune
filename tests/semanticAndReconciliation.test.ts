@@ -538,7 +538,7 @@ describe('ATTUNE Phase 2 — Context Understanding & Sequential Preference Recon
       },
     );
     expect(okRes.mode).toBe('llm_live');
-    expect(capturedBody['max_tokens']).toBe(600);
+    expect(capturedBody['max_tokens']).toBe(2048);
 
     // LIVE_AI_ENABLED=false forces transparent local_fallback without network call
     const disabledRes = await handleExtractContextHttp(

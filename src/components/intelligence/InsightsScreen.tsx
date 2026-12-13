@@ -399,67 +399,72 @@ export function InsightsScreen({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {dailyQuietReport.profiles.map((prof) => (
-            <article
-              key={prof.scenarioId}
-              className="rounded-2xl border border-[#E4DFD3] bg-white p-4 space-y-2.5 text-xs"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span className="font-semibold text-sm text-[#254A42]">
-                    {prof.displayName}
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {dailyQuietReport.profiles.map((prof) => (
+              <article
+                key={prof.scenarioId}
+                className="rounded-2xl border border-[#E4DFD3] bg-white p-4 space-y-2.5 text-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-semibold text-sm text-[#254A42]">
+                      {prof.displayName}
+                    </span>
+                    <span className="ml-2 text-[#4D6C65]">• {prof.roleLabel}</span>
+                  </div>
+                  <span className="rounded-full bg-[#EBF2EC] px-2.5 py-0.5 text-[11px] font-semibold text-[#254A42]">
+                    {prof.finalDecision}
                   </span>
-                  <span className="ml-2 text-[#4D6C65]">• {prof.roleLabel}</span>
                 </div>
-                <span className="rounded-full bg-[#EBF2EC] px-2.5 py-0.5 text-[11px] font-semibold text-[#254A42]">
-                  {prof.finalDecision}
-                </span>
-              </div>
 
-              <div className="space-y-1 text-[#4D6C65]">
-                <div>
-                  <strong className="text-[#254A42]">Engagement:</strong> {prof.recentEngagementPattern}
+                <div className="space-y-1 text-[#4D6C65]">
+                  <div>
+                    <strong className="text-[#254A42]">Engagement:</strong> {prof.recentEngagementPattern}
+                  </div>
+                  <div>
+                    <strong className="text-[#254A42]">Chat context:</strong> &ldquo;{prof.relevantConversationContext}&rdquo;
+                  </div>
+                  <div>
+                    <strong className="text-[#254A42]">Preferences:</strong> {prof.notificationPreferences}
+                  </div>
+                  <div>
+                    <strong className="text-[#254A42]">Opportunity:</strong>{' '}
+                    {prof.supportOpportunity
+                      ? `${prof.supportOpportunity.categoryLabel} (${prof.supportOpportunity.statusLabel})`
+                      : 'None generated'}
+                  </div>
+                  <div>
+                    <strong className="text-[#254A42]">Proposed message:</strong>{' '}
+                    {prof.proposedMessage
+                      ? `"${prof.proposedMessage.title}" — ${prof.proposedMessage.body}`
+                      : 'None (silence selected)'}
+                  </div>
+                  <div>
+                    <strong className="text-[#254A42]">Timing:</strong> {prof.deliveryTiming}
+                  </div>
+                  <div>
+                    <strong className="text-[#254A42]">Why:</strong> {prof.reason}
+                  </div>
                 </div>
-                <div>
-                  <strong className="text-[#254A42]">Chat context:</strong> &ldquo;{prof.relevantConversationContext}&rdquo;
-                </div>
-                <div>
-                  <strong className="text-[#254A42]">Preferences:</strong> {prof.notificationPreferences}
-                </div>
-                <div>
-                  <strong className="text-[#254A42]">Opportunity:</strong>{' '}
-                  {prof.supportOpportunity
-                    ? `${prof.supportOpportunity.categoryLabel} (${prof.supportOpportunity.statusLabel})`
-                    : 'None generated'}
-                </div>
-                <div>
-                  <strong className="text-[#254A42]">Proposed message:</strong>{' '}
-                  {prof.proposedMessage
-                    ? `"${prof.proposedMessage.title}" — ${prof.proposedMessage.body}`
-                    : 'None (silence selected)'}
-                </div>
-                <div>
-                  <strong className="text-[#254A42]">Timing:</strong> {prof.deliveryTiming}
-                </div>
-                <div>
-                  <strong className="text-[#254A42]">Why:</strong> {prof.reason}
-                </div>
-              </div>
 
-              {onOpenComparisonProfile && (
-                <div className="pt-1">
-                  <button
-                    type="button"
-                    onClick={() => onOpenComparisonProfile(prof.scenarioId)}
-                    className="rounded-lg border border-[#D4CEC0] bg-[#F7F5EF] px-2.5 py-1 text-[11px] font-medium text-[#254A42] hover:bg-[#EBF2EC]"
-                  >
-                    Open {prof.displayName}&apos;s Space
-                  </button>
-                </div>
-              )}
-            </article>
-          ))}
+                {onOpenComparisonProfile && (
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => onOpenComparisonProfile(prof.scenarioId)}
+                      className="rounded-lg border border-[#D4CEC0] bg-[#F7F5EF] px-3 py-1.5 text-[11px] font-medium text-[#254A42] hover:bg-[#EBF2EC]"
+                    >
+                      Open {prof.displayName}&apos;s Space
+                    </button>
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+          <p className="text-[11px] text-[#4D6C65]">
+            Note: &ldquo;Open &lt;Name&gt;&apos;s Space&rdquo; loads the unmodified seeded baseline cleanly so comparison toggles stay isolated here without overwriting your main session.
+          </p>
         </div>
       </section>
 
@@ -501,7 +506,7 @@ export function InsightsScreen({
         <button
           type="button"
           onClick={() => setShowMethodology((v) => !v)}
-          className="w-full flex items-center justify-between text-xs font-semibold text-[#254A42]"
+          className="w-full py-1.5 flex items-center justify-between text-xs font-semibold text-[#254A42]"
         >
           <span>Methodology, assumptions &amp; limitations</span>
           {showMethodology ? (
