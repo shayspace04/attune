@@ -1,4 +1,5 @@
 import type { SimulationState } from '../types/models.ts';
+import { containsProtectedInformation } from '../utils/privacyGuard.ts';
 import { daysBetween, hoursBetween, isSameCalendarDay, parseIsoMs } from '../utils/time.ts';
 
 export interface ProductAnalyticsReport {
@@ -11,25 +12,31 @@ export interface ProductAnalyticsReport {
   /** Pre-existing imported notifications in seeded scenarios */
   importedHistoricalNotifications: number;
   deferredOpportunities: number;
+  deferredDecisionCount: number;
   suppressedOpportunities: number;
   cancelledOpportunities: number;
   expiredOpportunities: number;
   scheduledPendingOpportunities: number;
+  duplicatePreventedCount: number;
   notificationBurdenLast7Days: number;
   helpfulFeedbackCount: number;
   unhelpfulFeedbackCount: number;
+  remindLessCount: number;
+  optOutOrPauseCount: number;
   /** Helpful responses per 100 ATTUNE-delivered notifications (null if 0 delivered) */
   helpfulPer100Delivered: number | null;
   /** Share of helpful among explicit helpful/not_helpful respondents (null if 0) */
   helpfulnessAmongRespondents: number | null;
   /** Distinct delivered opportunities with any feedback / deliveredNotifications (null if 0) */
   feedbackResponseRate: number | null;
-  /** Dismissed ATTUNE-delivered notifications / deliveredNotifications (null if 0) */
+  /** Dismissed ATTUNE-delivered notifications count & rate (null if 0 delivered) */
+  dismissedNotificationsCount: number;
   dismissalRate: number | null;
   categoryOptOutsCount: number;
   /** Strictly observational co-occurrence after delivery; NOT causal attribution */
   activityCompletionAfterDeliveryCount: number;
   attentionBudgetViolations: number;
+  privacyViolationCount: number;
 }
 
 /**
@@ -59,10 +66,18 @@ export function computeProductAnalytics(
   const deliveredNotifications = deliveredNotifs.length;
 
   const deferredOpportunities = state.opportunities.filter((o) => o.status === 'DEFERRED').length;
+  const deferredDecisionCount = state.opportunities.filter(
+    (o) => o.status === 'DEFERRED' || o.decisionHistory.some((d) => d.action === 'DEFER'),
+  ).length;
   const suppressedOpportunities = state.opportunities.filter((o) => o.status === 'SUPPRESSED').length;
   const cancelledOpportunities = state.opportunities.filter((o) => o.status === 'CANCELLED').length;
   const expiredOpportunities = state.opportunities.filter((o) => o.status === 'EXPIRED').length;
   const scheduledPendingOpportunities = state.opportunities.filter((o) => o.status === 'SCHEDULED').length;
+  const duplicatePreventedCount = state.opportunities.filter((o) =>
+    o.decisionHistory.some((d) =>
+      d.reasons.some((r) => r.code === 'DUPLICATE_OPPORTUNITY'),
+    ),
+  ).length;
 
   const notificationBurdenLast7Days = deliveredNotifs.filter((n) => {
     const days = daysBetween(n.timestamp, refIso);
@@ -80,6 +95,12 @@ export function computeProductAnalytics(
 
   const helpfulFeedbackCount = uniqueFeedback.filter((f) => f.type === 'helpful').length;
   const unhelpfulFeedbackCount = uniqueFeedback.filter((f) => f.type === 'not_helpful').length;
+  const remindLessCount = uniqueFeedback.filter((f) => f.type === 'remind_less').length;
+  const pauseFeedbackCount = uniqueFeedback.filter((f) => f.type === 'pause_optional').length;
+  const optOutOrPauseCount =
+    pauseFeedbackCount +
+    (!state.consent.notificationConsent || !state.consent.notificationsEnabled ? 1 : 0) +
+    (state.consent.optionalNudgesPaused && pauseFeedbackCount === 0 ? 1 : 0);
 
   const helpfulPer100Delivered =
     deliveredNotifications > 0 && uniqueFeedback.length > 0
@@ -157,6 +178,8 @@ export function computeProductAnalytics(
     }
   }
 
+  const privacyViolationCount = containsProtectedInformation(state).length;
+
   return {
     isSyntheticData: true,
     hasData:
@@ -170,19 +193,25 @@ export function computeProductAnalytics(
     deliveredNotifications,
     importedHistoricalNotifications,
     deferredOpportunities,
+    deferredDecisionCount,
     suppressedOpportunities,
     cancelledOpportunities,
     expiredOpportunities,
     scheduledPendingOpportunities,
+    duplicatePreventedCount,
     notificationBurdenLast7Days,
     helpfulFeedbackCount,
     unhelpfulFeedbackCount,
+    remindLessCount,
+    optOutOrPauseCount,
     helpfulPer100Delivered,
     helpfulnessAmongRespondents,
     feedbackResponseRate,
+    dismissedNotificationsCount: dismissedCount,
     dismissalRate,
     categoryOptOutsCount,
     activityCompletionAfterDeliveryCount,
     attentionBudgetViolations,
+    privacyViolationCount,
   };
 }

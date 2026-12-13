@@ -1,33 +1,36 @@
-# ATTUNE — Prototype Assumptions & Limitations
+# ATTUNE — Product Assumptions & Limitations
 
-All parameters, heuristic uncertainty values, and baseline behaviours listed below are **prototype assumptions** for exploratory simulation and are **not clinically validated**.
+All scoring parameters, heuristic indicators, and default boundaries in ATTUNE are **exploratory prototype assumptions**, not clinically validated or empirically calibrated standards.
 
-## 1. Scoring & Budget Prototype Defaults
+## 1. Core Submission Assumptions
+
+1. **Synthetic users only:** All user profiles, event histories, conversations, notifications, and feedback records in the prototype represent fictional demonstration scenarios (`Mira`, `Noah`, `Priya`, `Sam`, `Elena`, `Arjun`, `Maya`, `Leo`) or reviewer-entered synthetic sessions. Never submit real sensitive personal or mental-health data.
+2. **Independence from Wysa:** Wysa's proprietary notification systems, clinical safety protocols, and backend data architecture are not accessible. ATTUNE is an independent architectural exploration and does not imply affiliation with Wysa or claim that similar orchestration is absent from Wysa's product.
+3. **Orchestration focus:** ATTUNE explores a bounded product architecture separating semantic context interpretation from deterministic consent, budget, timing, and lifecycle governance.
+4. **Explicit user control over permissions:** Notification consent is never preselected (`false` by default in onboarding). Users can disable reminders, toggle categories, set quiet hours, shift preferred hours, reduce cadence, or pause optional nudges at any time.
+5. **No clinical inference or diagnosis:** Observable inactivity, unfinished exercises, session cadence, and submitted conversation patterns never establish psychological conditions, emotional distress, or clinical diagnosis. Inactivity is treated explicitly as ambiguous.
+6. **Unreviewed prototype copy:** All notification templates (`src/data/templates.ts`) and activity prompts (`src/components/myspace/ActivitiesScreen.tsx`) are illustrative placeholders only and have not received editorial, clinical, or safety review prior to any production use.
+7. **Unvalidated weights and frequency caps:** Relevance scoring weights and prototype optional frequency caps (`maxOptionalPerDay = 1`, `maxOptionalRolling7Days = 3`, `cooldownHours = 24h`, tightened to `48h` and `2/wk` after dismissal fatigue) are configurable prototype assumptions.
+8. **Simulated clock & delivery:** Notification delivery occurs strictly into a simulated in-app inbox controlled by a simulation clock (`clockIso`) for demonstration replayability rather than actual mobile operating-system push services.
+9. **Imperfect AI interpretation bounded by policy:** Live semantic extraction (`openai/gpt-oss-120b` via OpenAI-compatible server endpoint) may misclassify subtle phrasing, fail, or rate-limit; therefore schema validation, evidence grounding, abstention, fallback to limited local pattern matching, and deterministic consent/safety checks always constrain output.
+10. **Non-generalizability of synthetic outcomes:** Simulation metrics, strategy comparisons, and feedback tallies verify software mechanics only and cannot prove real-world user helpfulness, engagement lift, retention improvement, or clinical effectiveness.
+
+## 2. Prototype Configuration Reference
 
 | Parameter | Default Value | Status |
 |---|---|---|
-| `goalAlignment` weight | `0.28` | Prototype assumption |
-| `explicitPreferenceAlignment` weight | `0.25` | Prototype assumption |
-| `evidenceRecency` weight | `0.17` | Prototype assumption |
-| `priorHelpfulness` weight | `0.15` | Prototype assumption |
-| `timingSuitability` weight | `0.15` | Prototype assumption |
+| `goalAlignment` | `0.28` | Prototype assumption |
+| `explicitPreferenceAlignment` | `0.25` | Prototype assumption |
+| `evidenceRecency` | `0.17` | Prototype assumption |
+| `priorHelpfulness` | `0.15` | Prototype assumption |
+| `timingSuitability` | `0.15` | Prototype assumption |
 | `notificationFatiguePenalty` | `0.25` | Prototype assumption |
 | `contextUncertaintyPenalty` | `0.20` | Prototype assumption |
 | `minRelevanceThreshold` | `0.38` | Prototype assumption |
 | `maxOptionalPerDay` | `1` | Prototype default |
-| `maxOptionalRolling7Days` | `3` | Prototype default |
-| `cooldownHours` | `24h` (`48h` after dismissal fatigue) | Prototype default |
-| Semantic `uncertaintyLevel` | `0.05–0.90` | Heuristic indicator only |
+| `maxOptionalRolling7Days` | `3` (tightened after dismissals) | Prototype default |
+| `cooldownHours` | `24h` (`48h` after dismissals) | Prototype default |
 
-## 2. Semantic Extraction Limitations
+## 3. Timezone & Daylight-Saving Handling
 
-- **Local Baseline (`LocalBaselineSemanticExtractor`):** Deterministic lexical & compositional pattern baseline. Cannot interpret arbitrary novel phrasing outside covered syntactic structures and returns `insufficient_evidence` when uncertain.
-- **Server LLM Adapter (`extractWithOpenAiCompatibleAdapter`):** Requires server-side `LLM_API_KEY` (plus optional `LLM_BASE_URL` and `LLM_MODEL`). Falls back transparently to the local baseline if credentials are absent or provider/validation errors occur. Never claims live LLM verification from mocked tests.
-
-## 3. Timezone & DST Handling
-
-- Phase 2 evaluates all windows, quiet hours, and daily budgets in each user's configured IANA timezone via `Intl.DateTimeFormat`, handling midnight crossings, timezone shifts, and DST transitions. Local wall-clock ambiguity during the repeated 1-hour fall-back window resolves conservatively forward past quiet hours.
-
-## 4. Relationship to Wysa
-
-- ATTUNE is an independent prototype using synthetic data exclusively. It does not imply affiliation with Wysa or claim these capabilities are absent from Wysa's existing product.
+- Windows, quiet hours (including overnight intervals such as 10 PM – 7 AM), daily limits, and scheduled deliveries evaluate in each user's configured IANA timezone via `Intl.DateTimeFormat`. Ambiguous repeated local hours on DST fall-back advance conservatively past quiet hours.

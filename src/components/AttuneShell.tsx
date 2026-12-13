@@ -500,7 +500,15 @@ export function AttuneShell() {
             ) : null}
 
             {behindTab === 'insights' ? (
-              <InsightsScreen analytics={analytics} comparison={strategyComparison} />
+              <InsightsScreen
+                analytics={analytics}
+                comparison={strategyComparison}
+                clockIso={clockIso}
+                onOpenComparisonProfile={(scenarioId) => {
+                  loadScenario(scenarioId, true, 'my_space');
+                  setMySpaceTab('home');
+                }}
+              />
             ) : null}
           </div>
         )}

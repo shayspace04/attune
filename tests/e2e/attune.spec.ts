@@ -128,10 +128,22 @@ test.describe('ATTUNE Product Redesign — Full Walkthrough, Live Intelligence &
 
     await page.getByRole('button', { name: 'Behind the Nudge', exact: true }).click();
     await page.getByRole('navigation', { name: 'Behind the Nudge navigation' }).getByRole('button', { name: 'Insights' }).click();
+    await expect(page.getByText('Primary: Helpful / 100 delivered')).toBeVisible();
     await expect(page.getByText('Notifications delivered')).toBeVisible();
+    await expect(page.getByText('3. Annoyance & Trust Guardrails')).toBeVisible();
     await expect(page.getByText('Helpfulness among respondents')).toBeVisible();
     await expect(page.getByText(/helpful of \d+ response\(s\)/i)).toBeVisible();
     await page.screenshot({ path: `${SCREENSHOT_DIR}/redesign_08_insights.png`, fullPage: true });
+
+    // Exercise runtime Daily vs. Quiet User Comparison + Equal 6d Inactivity interactive toggle
+    await expect(page.getByText('Daily User vs. Quiet User Comparison (Runtime-Derived)')).toBeVisible();
+    await page.getByRole('button', { name: 'Compare Equal 6d Inactivity' }).click();
+    await expect(page.getByRole('button', { name: 'Equal Inactivity: 6d On' })).toBeVisible();
+    await expect(page.getByText(/6d since last activity/).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Noah asks for space' }).click();
+    await expect(page.getByText('You asked for some quiet space').first()).toBeVisible();
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/redesign_17_daily_vs_quiet_equal_6d.png`, fullPage: true });
+    await page.getByRole('button', { name: 'Reset inputs' }).click();
 
     // 15-17. Request another reflection reminder, then complete Short reflection BEFORE delivery -> verify cancellation!
     await page.getByRole('button', { name: 'My Space', exact: true }).click();
@@ -370,8 +382,12 @@ test.describe('ATTUNE Product Redesign — Full Walkthrough, Live Intelligence &
     await expect(page.getByLabel('Extraction mode preference:')).toHaveValue('local_only');
 
     await page.getByRole('navigation', { name: 'Behind the Nudge navigation' }).getByRole('button', { name: 'Insights' }).click();
+    await page.getByRole('button', { name: 'Add dismissals to Mira' }).click();
     await page.getByRole('button', { name: /Methodology, assumptions & limitations/i }).click();
     await expect(page.getByText(/unvalidated prototype defaults/i)).toBeVisible();
+    await page.getByRole('button', { name: "Open Noah's Space" }).click();
+    await expect(page.getByRole('heading', { name: /Noah/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Behind the Nudge', exact: true }).click();
 
     await page.getByRole('navigation', { name: 'Behind the Nudge navigation' }).getByRole('button', { name: 'Journey Studio' }).click();
     await page.getByRole('button', { name: '+15 min' }).click();
