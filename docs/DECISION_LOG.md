@@ -1,0 +1,9 @@
+# ATTUNE — Product & Architectural Decision Log
+
+| Date | Decision | Alternatives Considered | Rationale & Trade-off |
+|---|---|---|---|
+| 2026-12-13 | Reject analysis of unsent drafts and deleted drafts; build "The Unspoken Moment" alternatives | Analysing hesitation/draft length to offer empathetic prompts | Surveillance risk and pressure on private thought outweigh any potential engagement gain. Transient UI state + structural rejection in `privacyGuard.ts` guarantees hard privacy boundaries. |
+| 2026-12-13 | Separate `SemanticExtractor` from deterministic policy engine | Allowing an LLM or classifier to directly decide whether to send a nudge | Probabilistic interpretation must never authorise interruptions; deterministic governance (`consentGovernor.ts`) guarantees consent, safety exclusions, and budgets cannot be bypassed by scores. |
+| 2026-12-13 | Return `insufficient_evidence` for ambiguous text in `LocalBaselineSemanticExtractor` | Broad keyword heuristics or sentiment guessing | False-positive nudges erode trust. Abstaining when evidence is weak enforces "Support that listens before it acts." Trade-off: lower recall in Phase 1 local baseline until a reviewed server-side semantic adapter is added. |
+| 2026-12-13 | Distinguish `requested_reminder` / `essential_care` from optional nudges (`isOptionalNudge`) | Applying a single flat cap across all notifications | Users explicitly asking for a reminder should not be silently dropped because of an optional suggestion earlier in the week, while consent withdrawal and quiet hours still govern all notifications. |
+| 2026-12-13 | Explicit negative feedback (`not_helpful`) overrides prior positive engagement | Purely additive running average of opens vs. dismissals | Historical opens should not trap a user in a category they explicitly told the product was unhelpful. |
