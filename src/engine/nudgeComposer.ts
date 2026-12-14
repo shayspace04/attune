@@ -61,15 +61,42 @@ const DISALLOWED_COPY_PATTERNS: readonly RegExp[] = [
 const UNSUPPORTED_PROGRESS_CLAIM_PATTERN =
   /\b(right where you left it|spot is still waiting|saved progress|paused spot|left off at)\b/i;
 
+const CANONICAL_SAFE_LABELS: readonly string[] = [
+  'evening reflection',
+  'sleep wind-down',
+  'quiet pause',
+  'tic-tac-toe',
+  'memory match',
+  'stay calm',
+  'journaling',
+  'breathing',
+  'reflection',
+  'grounding',
+  'stretching',
+  'focus',
+  'reading',
+  'walking',
+];
+
 function sanitizePlaceholder(value: string | null, fallback: string): string {
   if (!value) {
     return fallback;
   }
-  const cleaned = value.replace(/[^a-zA-Z0-9 -]/g, '').trim();
-  if (cleaned.length === 0 || cleaned.length > 36) {
+  const cleaned = value
+    .replace(/[^a-zA-Z0-9 -]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+  if (!cleaned) {
     return fallback;
   }
-  return cleaned.toLowerCase();
+  const words = cleaned.split(' ').filter(Boolean);
+  if (words.length > 2 || cleaned.length > 24) {
+    // Never interpolate raw multi-word LLM phrases onto lock screens
+    const matchedCanonical = CANONICAL_SAFE_LABELS.find((label) => cleaned.includes(label));
+    return matchedCanonical ?? fallback;
+  }
+  return cleaned;
 }
 
 function getTimeOfDayBucket(hour?: number): 'morning' | 'afternoon' | 'evening' | 'daytime' {
@@ -394,22 +421,78 @@ export function composeNotification(
       ? [opportunity.activityHint]
       : [];
 
-  const check = validateNotificationCopy(
-    title,
-    body,
-    context?.submittedConversationTexts ?? [],
-    {
-      userDisplayName: context?.user?.displayName,
-      hasPreservedProgress:
-        opportunity.category === 'open_thread'
-          ? context?.hasPreservedProgress
-          : undefined,
-      enforceBrevity: true,
-      forbiddenDetails,
-    },
-  );
-  if (!check.valid) {
+  const validateOpts: ValidateCopyOptions = {
+    userDisplayName: context?.user?.displayName,
+    hasPreservedProgress:
+      opportunity.category === 'open_thread'
+        ? context?.hasPreservedProgress
+        : undefined,
+    enforceBrevity: true,
+    forbiddenDetails,
+  };
+  const submittedTexts = context?.submittedConversationTexts ?? [];
+
+  let check = validateNotificationCopy(title, body, submittedTexts, validateOpts);
+
+  if (!check.valid && customOverridePassed) {
     throw new Error(`Unsafe notification copy rejected: ${check.violations.join('; ')}`);
+  }
+
+  if (!check.valid) {
+    const safeGenericGoal = 'your goal';
+    const safeGenericActivity =
+      opportunity.category === 'little_moments' ? 'a quick game' : 'a short break';
+
+    // Retry curated candidates using strictly generic placeholders first so multi-word
+    // extracted goals or literal chat phrase overlap never crash the UI.
+    const hintLower = (opportunity.activityHint ?? opportunity.associatedGoal ?? '').toLowerCase();
+    const retryVariants = [
+      ...(selectedVariant ? [selectedVariant] : []),
+      ...CURATED_NOTIFICATION_VARIANTS.filter((v) => {
+        if (v.category !== opportunity.category) return false;
+        if (
+          opportunity.category === 'open_thread' &&
+          v.requiresPreservedProgress !== (context?.hasPreservedProgress === true)
+        ) {
+          return false;
+        }
+        if (opportunity.category === 'little_moments' && v.activityKeywords) {
+          return matchesKeywords(hintLower, v.activityKeywords);
+        }
+        return true;
+      }),
+    ];
+
+    for (const candidate of retryVariants) {
+      const genericRendered = renderVariant(candidate, safeGenericGoal, safeGenericActivity);
+      const retryCheck = validateNotificationCopy(
+        genericRendered.title,
+        genericRendered.body,
+        submittedTexts,
+        validateOpts,
+      );
+      if (retryCheck.valid) {
+        title = genericRendered.title;
+        body = genericRendered.body;
+        templateId = candidate.templateId;
+        templateVariantId = candidate.id;
+        primaryActionLabel = candidate.primaryActionLabel;
+        check = retryCheck;
+        break;
+      }
+    }
+
+    if (!check.valid) {
+      const safeTitle =
+        opportunity.category === 'requested_reminder' ? 'Reminder' : 'Quiet check-in';
+      const safeBody =
+        opportunity.category === 'requested_reminder'
+          ? 'Open whenever ready.'
+          : 'Here anytime today.';
+      title = safeTitle;
+      body = safeBody;
+      templateVariantId = undefined;
+    }
   }
 
   return {

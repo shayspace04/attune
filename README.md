@@ -9,7 +9,8 @@
 
 ## Live Demonstration
 
-- **Deployment status:** Pending manual Vercel deployment approval (local preview verified at `http://localhost:5173/`).
+- **Live Deployed Prototype (Vercel):** https://attune-omega-one.vercel.app
+- **Public GitHub Repository:** https://github.com/shayspace04/attune
 - **Important:** Do not submit real personal or mental-health information into the prototype. Use fictional synthetic messages only.
 
 ---
@@ -158,12 +159,14 @@ ATTUNE runs cleanly offline with zero credentials using a limited lexical baseli
 
 ## Documentation, Assumptions & Known Limitations
 
+- [Submission Index](docs/SUBMISSION.md)
 - [One-Page Product Write-Up](docs/ONE_PAGE_WRITEUP.md)
 - [Wysa Assignment Traceability & Compliance Matrix](docs/WYSA_ASSIGNMENT_COMPLIANCE.md)
 - [AI Usage Disclosure & Validation Split](docs/AI_USAGE_DISCLOSURE.md)
 - [Product Assumptions & Defaults](docs/ASSUMPTIONS.md)
-- [Video Demo Walkthrough](docs/DEMO_WALKTHROUGH.md)
 - [Notification Voice & Microcopy Guide (with 35 Runtime Samples)](docs/NOTIFICATION_VOICE_GUIDE.md)
+- [Personal Interactive Demo Walkthrough](docs/DEMO_WALKTHROUGH.md)
+- [Video Recording Script (3.5–4 Minutes)](docs/VIDEO_SCRIPT.md)
 - [Final Interaction & Journey Audit](docs/FINAL_INTERACTION_AUDIT.md)
 - [Button-by-Button Functional Audit](docs/BUTTON_AUDIT.md)
 - [Decision Policy & Scoring](docs/DECISION_POLICY.md) • [Privacy & Safety](docs/PRIVACY_AND_SAFETY.md) • [Semantic Intelligence](docs/SEMANTIC_INTELLIGENCE.md)

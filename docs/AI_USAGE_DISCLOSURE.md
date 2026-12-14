@@ -60,15 +60,16 @@ All delivery authority lives in deterministic, unit-tested TypeScript functions:
 ## E. Separation of Automated vs. Manual Applicant Verification
 
 ### Automated & Live Tool Verification Completed Using Antigravity
-- Static linting (`oxlint`), strict TypeScript compilation (`tsc -b --noEmit`), and production bundling (`vite build` + secret scan verifying 0 secrets in `dist/`).
-- Unit, property-based (`fast-check`), and jsdom privacy tests (`vitest run`).
-- Real-browser Chromium Playwright end-to-end walkthroughs across Desktop (`1280×900`), Tablet (`768×1024`), and Mobile (`390×844`) viewports, plus interactive visual inspection of generated PNG screenshots.
-- Live Groq `openai/gpt-oss-120b` request/response verification via both browser (`TalkScreen` → `Live Peek`) and direct `POST /api/extract-context` probe.
+- Static linting (`oxlint`), strict TypeScript compilation (`tsc -b --noEmit`), and production bundling (`vite build` + client secret scan verifying 0 secrets in `dist/` and Vercel `/assets/index-*.js`).
+- Unit, property-based (`fast-check`), and jsdom privacy/voice tests (`vitest run`: `83` tests across `13` files).
+- Real-browser Chromium Playwright end-to-end walkthroughs across Desktop (`1440×900`, `1280×900`), Tablet (`768×1024`), and Mobile (`390×844`, `360×740`) viewports, executed both in CI (`7/7` specs) and directly against live Vercel production **https://attune-omega-one.vercel.app**.
+- Live Groq `openai/gpt-oss-120b` + Upstash Redis (`attune:rl:*`) verification executed directly against `POST https://attune-omega-one.vercel.app/api/extract-context` (confirming `llm_live`, verbatim evidence grounding, atomic quota increment across concurrent calls, `400`/`413`/`405` safeguards, and discovering/fixing the `P1-3` multi-word lock-screen clamp bug in [`src/engine/nudgeComposer.ts`](../src/engine/nudgeComposer.ts)).
 
 ### Manual Validation Items Reserved for the Applicant to Personally Confirm Before Submission
-Before submitting or presenting ATTUNE as their own assignment deliverable, the applicant should personally open `http://localhost:5173/` and confirm:
-- [ ] Personally walkthrough the Entry → Onboarding → `My Space` → `Behind the Nudge` experience in a browser to verify tone, visual pacing, and narrative fit for Wysa's brief.
-- [ ] Personally read and approve the notification templates (`src/data/templates.ts`) and activity prompts (`src/components/myspace/ActivitiesScreen.tsx`), recognizing they are unreviewed prototype copy.
+Before submitting or presenting ATTUNE as their own assignment deliverable, the applicant should personally open **https://attune-omega-one.vercel.app/** and confirm:
+- [ ] Personally walkthrough Entry → Onboarding → `My Space` → `Behind the Nudge` using [`DEMO_WALKTHROUGH.md`](DEMO_WALKTHROUGH.md) to verify tone, visual pacing, and narrative fit for Wysa's brief.
+- [ ] Personally read and approve the notification templates ([`src/data/templates.ts`](../src/data/templates.ts), [`NOTIFICATION_VOICE_GUIDE.md`](NOTIFICATION_VOICE_GUIDE.md)) and activity prompts ([`ActivitiesScreen.tsx`](../src/components/myspace/ActivitiesScreen.tsx)), recognizing they are unreviewed prototype copy.
+- [ ] Personally record the 3.5–4 minute walkthrough following [`VIDEO_SCRIPT.md`](VIDEO_SCRIPT.md) and update [`SUBMISSION.md`](SUBMISSION.md).
 - [ ] Personally type original synthetic messages into `Talk` (including a preference change, reminder request, and clear-draft action) and verify how `Decisions` and `Insights` explain them.
 - [ ] Review [ONE_PAGE_WRITEUP.md](ONE_PAGE_WRITEUP.md) and [DEMO_WALKTHROUGH.md](DEMO_WALKTHROUGH.md) to ensure every argument matches what they plan to defend in interviews.
 - [ ] Confirm `.env` credentials are not committed if uploading to GitHub or configuring Vercel environment variables separately.

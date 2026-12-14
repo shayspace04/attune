@@ -1,8 +1,8 @@
 # ATTUNE — Button-by-Button Functional Interaction Audit
 
-Verified in **Playwright Chromium** (`tests/e2e/attune.spec.ts`) and **Vitest + jsdom** (`tests/redesignPrivacyAndFlows.test.tsx`, `tests/privacyBrowser.test.tsx`, `tests/exhaustiveAuditRegression.test.tsx`).
+Verified in **Live Production Vercel Chromium (`https://attune-omega-one.vercel.app`)**, **Playwright Chromium** (`tests/e2e/attune.spec.ts`, `7/7`), and **Vitest + jsdom** (`13` files, `83/83` tests including `tests/notificationVoiceAndCopy.test.tsx`, `tests/fiveMoments.test.tsx`, `tests/redesignPrivacyAndFlows.test.tsx`, `tests/privacyBrowser.test.tsx`, `tests/exhaustiveAuditRegression.test.tsx`).
 
-> For the exhaustive release-candidate interaction matrix, P0–P3 defect log, live Groq/Upstash checks, and viewport counts, see **[FINAL_INTERACTION_AUDIT.md](./FINAL_INTERACTION_AUDIT.md)**.
+> For the exhaustive release-candidate interaction matrix, P1–P3 defect log (`13` defects fixed incl. live `P1-3` multi-word lock-screen clamp fix), live Groq/Upstash checks, and viewport counts, see **[FINAL_INTERACTION_AUDIT.md](./FINAL_INTERACTION_AUDIT.md)**.
 
 ## Summary of Fixes Found During UX & Real-Browser Audits
 

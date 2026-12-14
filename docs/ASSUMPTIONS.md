@@ -1,5 +1,6 @@
 # ATTUNE — Product Assumptions & Limitations
 
+**Live Prototype:** https://attune-omega-one.vercel.app  
 All scoring parameters, heuristic indicators, and default boundaries in ATTUNE are **exploratory prototype assumptions**, not clinically validated or empirically calibrated standards.
 
 ## 1. Core Submission Assumptions

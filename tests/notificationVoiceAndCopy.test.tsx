@@ -787,4 +787,55 @@ describe('ATTUNE Human-Centred Notification Voice & Microcopy System', () => {
     expect(screen.getByRole('button', { name: /Minimal/i })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: /Warm & brief/i })).toHaveAttribute('aria-pressed', 'false');
   });
+
+  it('never echoes multi-word LLM goal phrases or throws when user chat overlaps curated template phrases', () => {
+    const longGoalOpp = makeBaseOpp({
+      id: 'opp_long_phrase',
+      userId: 'u_long',
+      category: 'goal_checkin',
+      supportingEventIds: ['ev_long'],
+      associatedGoal: 'evening reflection using journaling',
+      activityHint: 'evening reflection using journaling',
+    });
+
+    const composed = composeNotification(longGoalOpp, undefined, {
+      preferences: {
+        selectedGoals: ['evening reflection using journaling'],
+        preferredActivities: [],
+        preferredWindows: [{ startHour: 18, endHour: 21, label: 'Evening' }],
+        quietHours: { enabled: true, startHour: 22, startMinute: 0, endHour: 7, endMinute: 0 },
+        disabledCategories: [],
+        maxOptionalPerDay: 1,
+        maxOptionalRolling7Days: 3,
+        cooldownHours: 24,
+        lowPressureMode: false,
+        preferredCommunicationStyle: 'minimal',
+      },
+      submittedConversationTexts: [
+        'I want to build a routine for evening reflection using journaling.',
+      ],
+      localHour: 18,
+    });
+
+    expect(composed.body).not.toContain('evening reflection using journaling');
+    expect(
+      validateNotificationCopy(
+        composed.title,
+        composed.body,
+        ['I want to build a routine for evening reflection using journaling.'],
+        { enforceBrevity: true },
+      ).valid,
+    ).toBe(true);
+
+    // Even if submitted text deliberately contains exact template 4-grams, composeNotification
+    // falls back safely instead of crashing UI evaluation.
+    const adversarial = composeNotification(longGoalOpp, undefined, {
+      submittedConversationTexts: [
+        'A short your goal step is ready whenever now works. If you have a minute for your goal, a short step is ready—or feel free to skip.',
+      ],
+      localHour: 13,
+    });
+    expect(adversarial.title.length).toBeGreaterThan(0);
+    expect(adversarial.body.length).toBeGreaterThan(0);
+  });
 });
