@@ -29,6 +29,7 @@ import {
   selectFocusOpportunity,
 } from '../utils/humanLabels.ts';
 import { EntryScreen } from './EntryScreen.tsx';
+import { AttuneLogo } from './AttuneLogo.tsx';
 import { OnboardingFlow } from './OnboardingFlow.tsx';
 import { ReviewerToolbar } from './ReviewerToolbar.tsx';
 import { DecisionsScreen } from './intelligence/DecisionsScreen.tsx';
@@ -154,10 +155,11 @@ export function AttuneShell() {
             <button
               type="button"
               onClick={() => setAppView('entry')}
-              className="text-base font-bold tracking-tight text-[#254A42] hover:text-[#1B3832]"
+              className="inline-flex items-center gap-2 text-base font-bold tracking-tight text-[#254A42] hover:text-[#1B3832]"
               title="Return to ATTUNE welcome screen"
             >
-              ATTUNE
+              <AttuneLogo size={28} />
+              <span>ATTUNE</span>
             </button>
             <span className="hidden sm:inline-flex items-center rounded-full border border-[#E4DFD3] bg-[#F7F5EF] px-2.5 py-0.5 text-[11px] font-medium text-[#4D6C65]">
               {simulation.user.displayName} • Synthetic

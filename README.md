@@ -1,4 +1,4 @@
-# ATTUNE
+# <img src="public/attune-logo.svg" alt="ATTUNE logo" width="32" height="32" align="absmiddle" /> ATTUNE
 
 **Support that listens before it acts.**
 

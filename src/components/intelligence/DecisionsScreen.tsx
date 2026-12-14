@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, Check, ChevronDown, ChevronUp, ShieldAlert, Smartphone } from 'lucide-react';
+import { AttuneLogo } from '../AttuneLogo.tsx';
 import { DEFAULT_SCORING_WEIGHTS } from '../../engine/relevanceScorer.ts';
 import type { RequestStatus } from '../../store/useAttuneStore.ts';
 import type { SimulationState } from '../../types/models.ts';
@@ -292,7 +293,10 @@ export function DecisionsScreen({
           {previewNotification ? (
             <div className="rounded-2xl border border-[#C6D8C9] bg-white p-4 space-y-2 shadow-xs">
               <div className="flex items-center justify-between text-[10px] font-medium text-[#4D6C65]">
-                <span>ATTUNE</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <AttuneLogo size={16} />
+                  <span>ATTUNE</span>
+                </span>
                 <span>{previewNotification.statusLabel}</span>
               </div>
               <div className="text-sm font-semibold text-[#254A42]">

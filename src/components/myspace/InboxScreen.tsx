@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Bell, ChevronDown, ChevronUp, Clock, HelpCircle, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { AttuneLogo } from '../AttuneLogo.tsx';
 import { extractOpenThreads, normalizeThreadActivity } from '../../engine/openThread.ts';
 import type {
   FeedbackType,
@@ -163,6 +164,7 @@ export function InboxScreen({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
+                      <AttuneLogo size={18} />
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                           isUnread

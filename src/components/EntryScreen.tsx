@@ -1,5 +1,6 @@
 import { ArrowRight, Compass, Sparkles } from 'lucide-react';
 import { SCENARIO_LIBRARY } from '../data/scenarioLibrary.ts';
+import { AttuneLogo } from './AttuneLogo.tsx';
 import { EntryBotanicalIllustration } from './OrganicIllustrations.tsx';
 
 interface EntryScreenProps {
@@ -16,7 +17,10 @@ export function EntryScreen({
   return (
     <div className="min-h-screen bg-[#F7F5EF] text-[#254A42] flex flex-col justify-between px-4 py-8 sm:px-8">
       <header className="mx-auto w-full max-w-4xl flex items-center justify-between">
-        <span className="text-sm font-bold tracking-wide text-[#254A42]">ATTUNE</span>
+        <span className="inline-flex items-center gap-2 text-sm font-bold tracking-wide text-[#254A42]">
+          <AttuneLogo size={28} />
+          <span>ATTUNE</span>
+        </span>
         <span className="rounded-full border border-[#E4DFD3] bg-[#FCFBF8] px-3 py-1 text-[11px] font-medium text-[#4D6C65]">
           Independent prototype • Synthetic data
         </span>
@@ -32,8 +36,9 @@ export function EntryScreen({
               </div>
 
               <div className="space-y-2">
-                <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#254A42]">
-                  ATTUNE
+                <h1 className="inline-flex items-center justify-center md:justify-start gap-2.5 text-3xl sm:text-4xl font-bold tracking-tight text-[#254A42]">
+                  <AttuneLogo size={32} />
+                  <span>ATTUNE</span>
                 </h1>
                 <p className="text-lg font-medium text-[#3C6259]">
                   Support that listens before it acts.
