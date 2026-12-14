@@ -10,8 +10,8 @@ import type {
 import {
   formatLocalDateTime,
   humanCategoryLabel,
-  humanReasonLabel,
 } from '../../utils/humanLabels.ts';
+import { buildNotificationWhyExplanation } from '../../utils/notificationWhy.ts';
 
 interface InboxScreenProps {
   simulation: SimulationState;
@@ -109,15 +109,11 @@ export function InboxScreen({
               const linkedOpp = simulation.opportunities.find(
                 (o) => o.id === notif.opportunityId,
               );
-              const latestReasons = linkedOpp?.decisionHistory.at(-1)?.reasons ?? [];
-              const whyText =
-                latestReasons.length > 0
-                  ? Array.from(
-                      new Set(
-                        latestReasons.map((r) => humanReasonLabel(r.code, r.message)),
-                      ),
-                    ).join(' • ')
-                  : 'Matched your active preferences and timing window.';
+              const whyText = buildNotificationWhyExplanation(
+                notif,
+                linkedOpp,
+                simulation,
+              );
 
               const isWhyOpen = expandedWhyId === notif.id;
               const isOptionsOpen = expandedOptionsId === notif.id;

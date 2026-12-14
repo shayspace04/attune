@@ -233,6 +233,7 @@ export function findNextEligibleSlot(
   quietHours: QuietHoursConfig,
   preferredWindows: readonly NotificationWindow[],
   timeZone = 'UTC',
+  requirePreferredWindow = false,
 ): { slotIso: string | null; matchedPreferredWindow: boolean } {
   const expiresMs = parseIsoMs(expiresIso);
   let candidateIso = earliestIso;
@@ -264,6 +265,10 @@ export function findNextEligibleSlot(
       return { slotIso: probeIso, matchedPreferredWindow: true };
     }
     probeMs += 15 * MS_PER_MINUTE;
+  }
+
+  if (requirePreferredWindow && preferredWindows.length > 0) {
+    return { slotIso: null, matchedPreferredWindow: false };
   }
 
   return { slotIso: candidateIso, matchedPreferredWindow: false };

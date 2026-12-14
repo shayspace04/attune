@@ -81,6 +81,7 @@ export function scheduleOpportunity(
       state.preferences.quietHours,
       effectiveWindows,
       timeZone,
+      opportunity.isOptionalNudge && effectiveWindows.length > 0,
     );
     slotIso = slotRes.slotIso;
     matchedPreferredWindow = slotRes.matchedPreferredWindow;
@@ -106,6 +107,7 @@ export function scheduleOpportunity(
         state.preferences.quietHours,
         effectiveWindows,
         timeZone,
+        opportunity.isOptionalNudge && effectiveWindows.length > 0,
       );
       if (!nextRes.slotIso || parseIsoMs(nextRes.slotIso) >= parseIsoMs(opportunity.expiresAt)) {
         break;

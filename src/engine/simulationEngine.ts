@@ -16,7 +16,7 @@ import {
   assertPermittedConversationEvent,
   sanitizeSimulationState,
 } from '../utils/privacyGuard.ts';
-import { normalizeTimeZone } from '../utils/time.ts';
+import { addHoursIso, isSameCalendarDay, normalizeTimeZone } from '../utils/time.ts';
 import {
   DEFAULT_ATTENTION_BUDGET_CONFIG,
   evaluateAttentionBudget,
@@ -186,6 +186,39 @@ export function runEvaluationCycle(
     }
 
     if (opp.id === competition.selectedOptionalId) {
+      const tz = workingState.user.timezone || 'UTC';
+      const sameDayExplicit = allOpportunities.find(
+        (existing) =>
+          !existing.isOptionalNudge &&
+          existing.status === 'SCHEDULED' &&
+          existing.scheduledFor &&
+          isSameCalendarDay(existing.scheduledFor, evaluatedAt, tz),
+      );
+      if (sameDayExplicit) {
+        const deferUntil = addHoursIso(sameDayExplicit.scheduledFor ?? evaluatedAt, 14);
+        const deferDecision: DecisionResult = {
+          opportunityId: opp.id,
+          action: 'DEFER',
+          resultingStatus: 'DEFERRED',
+          evaluatedAt,
+          scheduledFor: deferUntil,
+          relevanceScore: opp.relevanceScore,
+          intentionalSilence: true,
+          reasons: [
+            {
+              code: 'REPRIORITISED_BY_HIGHER_OPPORTUNITY',
+              message:
+                'Deferred optional nudge to protect capacity for an explicitly requested reminder today.',
+              observedFact: `explicitReminder=${sameDayExplicit.id}`,
+              policyRule:
+                'Optional proactive nudges yield to explicitly requested reminders on the same day.',
+            },
+          ],
+        };
+        cycleDecisions.push(deferDecision);
+        return appendDecision(opp, deferDecision);
+      }
+
       const higherExisting = existingScheduledOptional.find(
         (existing) => existing.relevanceScore >= opp.relevanceScore,
       );

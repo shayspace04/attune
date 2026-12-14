@@ -297,6 +297,66 @@ function applyEventWithoutEvaluation(
 }
 
 /**
+ * Advances simulated time chronologically across intermediate scheduled deliveries,
+ * deferred re-evaluation checkpoints, and expiry boundaries up to `targetClockIso`.
+ * Ensures step-size consistency (+1h x 24, +6h x 4, +24h x 1) and accurate timestamps.
+ */
+function advanceClockChronologically(
+  initialState: SimulationState,
+  targetClockIso: string,
+  options: EvaluationCycleOptions,
+): SimulationState {
+  const toMs = parseIsoMs(targetClockIso);
+  const startIso = initialState.lastEvaluatedAt ?? initialState.user.createdAt;
+  let currentMs = parseIsoMs(startIso);
+  if (toMs <= currentMs) {
+    return runDeliveryRevalidation(initialState, targetClockIso, options);
+  }
+
+  let workingState = initialState;
+  let iterations = 0;
+  const MAX_CHECKPOINTS = 48;
+
+  while (iterations < MAX_CHECKPOINTS) {
+    let earliestCpIso: string | null = null;
+    let earliestCpMs = Infinity;
+
+    for (const opp of workingState.opportunities) {
+      if (opp.status !== 'SCHEDULED' && opp.status !== 'DEFERRED') {
+        continue;
+      }
+      const candidates: Array<string | null | undefined> = [
+        opp.status === 'SCHEDULED' ? opp.scheduledFor : null,
+        opp.status === 'DEFERRED' ? opp.nextEvaluationAt : null,
+        opp.expiresAt,
+      ];
+      for (const cpIso of candidates) {
+        if (!cpIso) continue;
+        const cpMs = parseIsoMs(cpIso);
+        if (cpMs > currentMs && cpMs <= toMs && cpMs < earliestCpMs) {
+          earliestCpMs = cpMs;
+          earliestCpIso = cpIso;
+        }
+      }
+    }
+
+    if (!earliestCpIso) {
+      break;
+    }
+
+    workingState = runDeliveryRevalidation(workingState, earliestCpIso, options);
+    currentMs = earliestCpMs;
+    iterations += 1;
+  }
+
+  if (currentMs < toMs || iterations === 0) {
+    workingState = runDeliveryRevalidation(workingState, targetClockIso, options);
+  }
+
+  return workingState;
+}
+
+/**
  * Unified synchronous event dispatch: updates authoritative SimulationState and
  * runs the real ATTUNE decision/revalidation pipeline.
  */
@@ -311,7 +371,7 @@ export function dispatchSimulationEvent(
   );
 
   const evaluated = revalidationOnly
-    ? runDeliveryRevalidation(nextState, targetClockIso, options)
+    ? advanceClockChronologically(nextState, targetClockIso, options)
     : runEvaluationCycle(nextState, targetClockIso, options);
 
   return {
@@ -337,7 +397,7 @@ export async function dispatchSimulationEventAsync(
 
   if (revalidationOnly) {
     return {
-      state: runDeliveryRevalidation(nextState, targetClockIso, options),
+      state: advanceClockChronologically(nextState, targetClockIso, options),
       clockIso: targetClockIso,
     };
   }

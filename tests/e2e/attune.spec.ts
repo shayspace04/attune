@@ -118,7 +118,7 @@ test.describe('ATTUNE Product Redesign — Full Walkthrough, Live Intelligence &
     // 11-14. Expand "Why this reminder?", Open activity -> Complete -> Back to Inbox -> Helpful feedback -> Check Insights
     await page.getByRole('button', { name: 'Why this reminder?' }).first().click();
     await expect(
-      page.getByText(/Checked again before sending|Matched the reminder you asked for|Fits comfortably/i).first(),
+      page.getByText(/You asked for a reminder|outside your quiet hours|preferred .* window/i).first(),
     ).toBeVisible();
     await page.getByRole('button', { name: 'Open activity' }).first().click();
     await expect(page.getByRole('heading', { name: 'Activities' })).toBeVisible();

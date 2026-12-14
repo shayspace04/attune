@@ -8,7 +8,14 @@ import type {
   SimulationState,
   SupportOpportunity,
 } from '../types/models.ts';
-import { isWithinQuietHours, nextQuietHoursEndIso, parseIsoMs } from '../utils/time.ts';
+import {
+  addHoursIso,
+  isSameCalendarDay,
+  isWithinAnyPreferredWindow,
+  isWithinQuietHours,
+  nextQuietHoursEndIso,
+  parseIsoMs,
+} from '../utils/time.ts';
 import {
   DEFAULT_ATTENTION_BUDGET_CONFIG,
   evaluateAttentionBudget,
@@ -16,6 +23,7 @@ import {
 import { evaluateGovernanceConstraints } from './consentGovernor.ts';
 import { buildCompositionContext, composeNotification } from './nudgeComposer.ts';
 import { DEFAULT_SCORING_WEIGHTS, scoreOpportunityRelevance } from './relevanceScorer.ts';
+import { scheduleOpportunity } from './scheduler.ts';
 
 function appendDecision(
   opportunity: SupportOpportunity,
@@ -185,7 +193,204 @@ export function revalidateScheduledOpportunities(
       continue;
     }
 
+    // If a deferred opportunity reaches its nextEvaluationAt checkpoint, re-schedule it
+    // into an eligible preferred window rather than treating quiet-hours end as immediate send permission.
+    if (opp.status === 'DEFERRED') {
+      const budget = evaluateAttentionBudget(workingState, currentTimeIso, budgetConfig);
+      if (opp.isOptionalNudge && !budget.canSendOptionalNow) {
+        const nextCheckIso = addHoursIso(
+          currentTimeIso,
+          Math.max(1, budget.cooldownRemainingHours || 6),
+        );
+        if (parseIsoMs(nextCheckIso) >= parseIsoMs(opp.expiresAt)) {
+          const expDecision: DecisionResult = {
+            opportunityId: opp.id,
+            action: 'EXPIRE',
+            resultingStatus: 'EXPIRED',
+            evaluatedAt: currentTimeIso,
+            scheduledFor: null,
+            relevanceScore: opp.relevanceScore,
+            intentionalSilence: true,
+            reasons: budget.blockingReasons,
+          };
+          updatedOpportunities[index] = appendDecision(opp, expDecision);
+          decisions.push(expDecision);
+        } else {
+          const deferDecision: DecisionResult = {
+            opportunityId: opp.id,
+            action: 'DEFER',
+            resultingStatus: 'DEFERRED',
+            evaluatedAt: currentTimeIso,
+            scheduledFor: nextCheckIso,
+            relevanceScore: opp.relevanceScore,
+            intentionalSilence: true,
+            reasons: budget.blockingReasons,
+          };
+          updatedOpportunities[index] = appendDecision(opp, deferDecision);
+          decisions.push(deferDecision);
+        }
+        continue;
+      }
+
+      const schedDecision = scheduleOpportunity(
+        opp,
+        workingState,
+        budget,
+        currentTimeIso,
+        reconciledContext,
+      );
+      if (schedDecision.resultingStatus === 'EXPIRED') {
+        updatedOpportunities[index] = appendDecision(opp, schedDecision);
+        decisions.push(schedDecision);
+        continue;
+      }
+      if (
+        schedDecision.resultingStatus === 'SCHEDULED' &&
+        schedDecision.scheduledFor &&
+        parseIsoMs(schedDecision.scheduledFor) > currentMs
+      ) {
+        updatedOpportunities[index] = appendDecision(opp, schedDecision);
+        decisions.push(schedDecision);
+        continue;
+      }
+    }
+
+    // Hard quiet-hours guard at actual delivery checkpoint
+    if (isWithinQuietHours(currentTimeIso, workingState.preferences.quietHours, timeZone)) {
+      const resumeAt = nextQuietHoursEndIso(
+        currentTimeIso,
+        workingState.preferences.quietHours,
+        timeZone,
+      );
+      if (parseIsoMs(resumeAt) >= parseIsoMs(opp.expiresAt)) {
+        const expireDecision: DecisionResult = {
+          opportunityId: opp.id,
+          action: 'EXPIRE',
+          resultingStatus: 'EXPIRED',
+          evaluatedAt: currentTimeIso,
+          scheduledFor: null,
+          relevanceScore: opp.relevanceScore,
+          intentionalSilence: true,
+          reasons: [
+            {
+              code: 'OPPORTUNITY_EXPIRED',
+              message: 'Quiet hours overlapped delivery checkpoint and pushed past expiry.',
+              observedFact: `resumeAt=${resumeAt} >= expiresAt=${opp.expiresAt}`,
+              policyRule: 'Never deliver during quiet hours.',
+            },
+          ],
+        };
+        updatedOpportunities[index] = appendDecision(opp, expireDecision);
+        decisions.push(expireDecision);
+      } else {
+        const deferDecision: DecisionResult = {
+          opportunityId: opp.id,
+          action: 'DEFER',
+          resultingStatus: 'DEFERRED',
+          evaluatedAt: currentTimeIso,
+          scheduledFor: resumeAt,
+          relevanceScore: opp.relevanceScore,
+          intentionalSilence: true,
+          reasons: [
+            {
+              code: 'QUIET_HOURS_ACTIVE',
+              message: `Delivery checkpoint fell inside quiet hours (${timeZone}); deferred.`,
+              observedFact: `currentTimeIso=${currentTimeIso}, resumeAt=${resumeAt}`,
+              policyRule: 'Never send reminders during local quiet hours.',
+            },
+          ],
+        };
+        updatedOpportunities[index] = appendDecision(opp, deferDecision);
+        decisions.push(deferDecision);
+      }
+      continue;
+    }
+
     if (opp.isOptionalNudge) {
+      // Protect explicitly requested reminders: do not consume attention ahead of or alongside
+      // an active same-day explicit reminder.
+      const sameDayExplicit = updatedOpportunities.find((other) => {
+        if (other.id === opp.id || other.isOptionalNudge) return false;
+        if (other.status === 'SCHEDULED' && other.scheduledFor) {
+          return isSameCalendarDay(other.scheduledFor, currentTimeIso, timeZone);
+        }
+        if (other.status === 'DELIVERED') {
+          const deliveredTs = other.deliveredAt ?? other.scheduledFor;
+          return deliveredTs ? isSameCalendarDay(deliveredTs, currentTimeIso, timeZone) : false;
+        }
+        return false;
+      });
+      if (sameDayExplicit) {
+        const anchorIso =
+          sameDayExplicit.scheduledFor ?? sameDayExplicit.deliveredAt ?? currentTimeIso;
+        const nextCheckIso = addHoursIso(anchorIso, 14);
+        const suppressDecision: DecisionResult =
+          parseIsoMs(nextCheckIso) >= parseIsoMs(opp.expiresAt)
+            ? {
+                opportunityId: opp.id,
+                action: 'SUPPRESS',
+                resultingStatus: 'SUPPRESSED',
+                evaluatedAt: currentTimeIso,
+                scheduledFor: null,
+                relevanceScore: opp.relevanceScore,
+                intentionalSilence: true,
+                reasons: [
+                  {
+                    code: 'REPRIORITISED_BY_HIGHER_OPPORTUNITY',
+                    message:
+                      'Protected attention for an explicitly requested reminder scheduled today.',
+                    observedFact: `explicitReminder=${sameDayExplicit.id}`,
+                    policyRule:
+                      'Optional proactive nudges yield to explicitly requested reminders on the same day.',
+                  },
+                ],
+              }
+            : {
+                opportunityId: opp.id,
+                action: 'DEFER',
+                resultingStatus: 'DEFERRED',
+                evaluatedAt: currentTimeIso,
+                scheduledFor: nextCheckIso,
+                relevanceScore: opp.relevanceScore,
+                intentionalSilence: true,
+                reasons: [
+                  {
+                    code: 'REPRIORITISED_BY_HIGHER_OPPORTUNITY',
+                    message:
+                      'Deferred optional nudge to protect capacity for an explicitly requested reminder today.',
+                    observedFact: `explicitReminder=${sameDayExplicit.id}`,
+                    policyRule:
+                      'Optional proactive nudges yield to explicitly requested reminders on the same day.',
+                  },
+                ],
+              };
+        updatedOpportunities[index] = appendDecision(opp, suppressDecision);
+        decisions.push(suppressDecision);
+        continue;
+      }
+
+      // Enforce preferred delivery windows for optional proactive nudges when configured
+      if (
+        workingState.preferences.preferredWindows.length > 0 &&
+        !isWithinAnyPreferredWindow(
+          currentTimeIso,
+          workingState.preferences.preferredWindows,
+          timeZone,
+        )
+      ) {
+        const budget = evaluateAttentionBudget(workingState, currentTimeIso, budgetConfig);
+        const resched = scheduleOpportunity(
+          opp,
+          workingState,
+          budget,
+          currentTimeIso,
+          reconciledContext,
+        );
+        updatedOpportunities[index] = appendDecision(opp, resched);
+        decisions.push(resched);
+        continue;
+      }
+
       if (opp.relevanceScore < weights.minRelevanceThreshold) {
         const suppressDecision: DecisionResult = {
           opportunityId: opp.id,
