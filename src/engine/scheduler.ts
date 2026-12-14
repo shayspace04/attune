@@ -47,14 +47,44 @@ export function scheduleOpportunity(
         : [{ startHour: 9, endHour: 16, label: 'Daytime (reconciled)' }];
   }
 
-  const earliestIso = new Date(earliestMs).toISOString();
-  let { slotIso, matchedPreferredWindow } = findNextEligibleSlot(
-    earliestIso,
-    opportunity.expiresAt,
-    state.preferences.quietHours,
-    effectiveWindows,
-    timeZone,
-  );
+  // Explicit exact-time reminders honour the user's requested timestamp directly
+  // once quiet-hours & consent governance have passed, rather than shifting to an optional window.
+  let slotIso: string | null = null;
+  let matchedPreferredWindow = false;
+
+  if (
+    !opportunity.isOptionalNudge &&
+    opportunity.requestedFor &&
+    parseIsoMs(opportunity.requestedFor) >= evalMs &&
+    parseIsoMs(opportunity.requestedFor) < parseIsoMs(opportunity.expiresAt)
+  ) {
+    slotIso = opportunity.requestedFor;
+    const localHour = getZonedDateParts(slotIso, timeZone).hour;
+    matchedPreferredWindow = effectiveWindows.some(
+      (w) => localHour >= w.startHour && localHour < w.endHour,
+    );
+  } else {
+    if (opportunity.requestedWindow) {
+      effectiveWindows = [
+        {
+          startHour: opportunity.requestedWindow.startHour,
+          endHour: opportunity.requestedWindow.endHour,
+          label: opportunity.requestedWindow.label,
+        },
+      ];
+    }
+
+    const earliestIso = new Date(earliestMs).toISOString();
+    const slotRes = findNextEligibleSlot(
+      earliestIso,
+      opportunity.expiresAt,
+      state.preferences.quietHours,
+      effectiveWindows,
+      timeZone,
+    );
+    slotIso = slotRes.slotIso;
+    matchedPreferredWindow = slotRes.matchedPreferredWindow;
+  }
 
   // If user marked the selected local hour as "Bad timing", step gently up to 3 attempts
   // to locate an alternative eligible hour before giving up.
@@ -99,7 +129,7 @@ export function scheduleOpportunity(
         {
           code: 'OPPORTUNITY_EXPIRED',
           message: 'No eligible delivery window remained before opportunity expiry.',
-          observedFact: `earliest=${earliestIso}, expiresAt=${opportunity.expiresAt}, tz=${timeZone}`,
+          observedFact: `earliest=${new Date(earliestMs).toISOString()}, expiresAt=${opportunity.expiresAt}, tz=${timeZone}`,
           policyRule: 'Expire stale opportunities rather than forcing poorly timed interruptions.',
         },
       ],

@@ -21,10 +21,22 @@ function appendDecision(
   opportunity: SupportOpportunity,
   decision: DecisionResult,
 ): SupportOpportunity {
+  const isDeferred = decision.resultingStatus === 'DEFERRED';
+  const isScheduledOrDelivered =
+    decision.resultingStatus === 'SCHEDULED' || decision.resultingStatus === 'DELIVERED';
   return {
     ...opportunity,
     status: decision.resultingStatus,
-    scheduledFor: decision.scheduledFor,
+    scheduledFor: isScheduledOrDelivered
+      ? decision.scheduledFor ?? opportunity.scheduledFor
+      : null,
+    nextEvaluationAt: isDeferred
+      ? decision.scheduledFor ?? opportunity.nextEvaluationAt ?? null
+      : null,
+    deliveredAt:
+      decision.resultingStatus === 'DELIVERED'
+        ? decision.evaluatedAt
+        : opportunity.deliveredAt ?? null,
     relevanceScore: decision.relevanceScore,
     decisionHistory: [...opportunity.decisionHistory, decision],
   };
@@ -113,7 +125,11 @@ export function revalidateScheduledOpportunities(
       continue;
     }
 
-    const targetMs = opp.scheduledFor ? parseIsoMs(opp.scheduledFor) : currentMs;
+    const targetIso =
+      opp.status === 'DEFERRED'
+        ? opp.nextEvaluationAt ?? opp.scheduledFor
+        : opp.scheduledFor;
+    const targetMs = targetIso ? parseIsoMs(targetIso) : currentMs;
     if (targetMs > currentMs) {
       if (
         opp.scheduledFor &&

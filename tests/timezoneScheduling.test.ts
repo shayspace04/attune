@@ -65,7 +65,8 @@ describe('ATTUNE Phase 2 — IANA Timezone-Aware & DST Scheduling', () => {
     expect(istOut.notificationEvents).toHaveLength(0);
     expect(istOut.opportunities[0].status).toBe('DEFERRED');
     // 07:05 IST = 01:35 UTC on Dec 14
-    expect(istOut.opportunities[0].scheduledFor).toBe('2026-12-14T01:35:00.000Z');
+    expect(istOut.opportunities[0].scheduledFor).toBeNull();
+    expect(istOut.opportunities[0].nextEvaluationAt).toBe('2026-12-14T01:35:00.000Z');
   });
 
   it('re-evaluates scheduled opportunities cleanly when a user changes timezone', () => {
@@ -86,7 +87,8 @@ describe('ATTUNE Phase 2 — IANA Timezone-Aware & DST Scheduling', () => {
     user = runDeliveryRevalidation(user, '2026-12-13T15:30:00.000Z');
     expect(user.opportunities[0].status).toBe('DEFERRED');
     // 07:05 JST Dec 14 = 22:05 UTC Dec 13
-    expect(user.opportunities[0].scheduledFor).toBe('2026-12-13T22:05:00.000Z');
+    expect(user.opportunities[0].scheduledFor).toBeNull();
+    expect(user.opportunities[0].nextEvaluationAt).toBe('2026-12-13T22:05:00.000Z');
   });
 
   it('handles Daylight Saving Time spring-forward and fall-back transitions accurately in America/New_York', () => {

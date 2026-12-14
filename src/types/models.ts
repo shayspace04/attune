@@ -32,6 +32,7 @@ export type LittleMomentGameKey = 'tic_tac_toe' | 'memory_match';
 export type OpportunityStatus =
   | 'DETECTED'
   | 'VALIDATED'
+  | 'AWAITING_CLARIFICATION'
   | 'SCHEDULED'
   | 'DEFERRED'
   | 'DELIVERED'
@@ -378,7 +379,10 @@ export type DecisionReasonCode =
   | 'PREFERENCE_SUPERSEDED'
   | 'CONTRADICTORY_CONTEXT'
   | 'EXTRACTION_FAILED_ABSTAINED'
-  | 'SCHEDULE_CONFLICT_DEFERRED';
+  | 'SCHEDULE_CONFLICT_DEFERRED'
+  | 'REQUESTED_TIME_IN_QUIET_HOURS'
+  | 'REQUESTED_TIME_PAST'
+  | 'AMBIGUOUS_TIMING_CLARIFICATION';
 
 export interface DecisionReason {
   code: DecisionReasonCode;
@@ -422,12 +426,34 @@ export interface SupportOpportunity {
   associatedGoal: string | null;
   activityHint: string | null;
   createdAt: string;
+  /** Original exact delivery ISO requested by the user (preserved across lifecycle transitions) */
+  requestedFor?: string | null;
+  /** Approximate time window when user requested a general period rather than an exact clock time */
+  requestedWindow?: {
+    label: string;
+    startHour: number;
+    endHour: number;
+    isApproximate: boolean;
+  } | null;
   earliestEligibleAt: string;
+  /** Next re-evaluation checkpoint when deferred; never displayed as a confirmed delivery time */
+  nextEvaluationAt?: string | null;
   expiresAt: string;
   relevanceInputs: RelevanceInputs;
   relevanceScore: number;
   status: OpportunityStatus;
+  /** Confirmed scheduled delivery time (populated only when status is SCHEDULED or DELIVERED) */
   scheduledFor: string | null;
+  /** Actual delivery timestamp recorded upon simulated delivery */
+  deliveredAt?: string | null;
+  /** How the timing expression was resolved */
+  timingResolutionStatus?:
+    | 'exact'
+    | 'approximate_window'
+    | 'ambiguous'
+    | 'past_time'
+    | 'quiet_hours_conflict'
+    | 'immediate';
   decisionHistory: DecisionResult[];
 }
 

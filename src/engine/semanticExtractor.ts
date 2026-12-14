@@ -87,7 +87,46 @@ const CONTINUE_THREAD_PATTERN =
   /\b(pick up where i left off|continue (my|the|that|where i paused)|resume (my|the|unfinished)|get back to (my|that|the)|want to finish (my|the|that) later|unfinished (activity|reflection|breathing|session))\b/i;
 
 const TIMING_HINT_PATTERN =
-  /\b(tomorrow evening|tomorrow morning|tomorrow afternoon|tomorrow|tonight|this evening|every morning|every evening|morning|afternoon|evening|night|later)\b/i;
+  /\b(?:(?:next\s+|this\s+)?(?:today|tomorrow|tonight|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)|(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)|(?:at\s+)?(?:[01]?\d|2[0-3]):[0-5]\d|in\s+(?:half\s+an?\s+hour|(?:a\s+couple\s+(?:of\s+)?|an?\s+|[a-z0-9-]+)\s*(?:hours?|hrs?|minutes?|mins?))|(?:next\s+|this\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\s+(?:morning|afternoon|evening|night)|tomorrow\s+(?:morning|afternoon|evening|night)|this\s+(?:morning|afternoon|evening)|every\s+(?:morning|afternoon|evening)|after\s+work|tomorrow|tonight|morning|afternoon|evening|night|later|sometime)\b/i;
+
+function extractSentenceAround(text: string, index: number): string {
+  const before = text.slice(0, index);
+  const after = text.slice(index);
+  const startBoundary = Math.max(
+    before.lastIndexOf('.'),
+    before.lastIndexOf('!'),
+    before.lastIndexOf('?'),
+    before.lastIndexOf('\n'),
+  );
+  const start = startBoundary >= 0 ? startBoundary + 1 : 0;
+  const endRel = after.search(/[.!?\n]/);
+  const end = endRel >= 0 ? index + endRel + 1 : text.length;
+  return text.slice(start, end).trim();
+}
+
+function extractTimingHint(text: string, anchorIndex?: number): string | null {
+  if (typeof anchorIndex === 'number' && anchorIndex >= 0) {
+    const sentence = extractSentenceAround(text, anchorIndex);
+    const localMatch = TIMING_HINT_PATTERN.exec(sentence);
+    if (localMatch) {
+      return localMatch[0].replace(/^at\s+/i, '').trim().toLowerCase();
+    }
+  }
+  const globalMatch = TIMING_HINT_PATTERN.exec(text);
+  return globalMatch ? globalMatch[0].replace(/^at\s+/i, '').trim().toLowerCase() : null;
+}
+
+function extractActivityTopic(text: string, anchorIndex?: number): string | null {
+  if (typeof anchorIndex === 'number' && anchorIndex >= 0) {
+    const sentence = extractSentenceAround(text, anchorIndex);
+    const localAct = ACTIVITY_LEXICON_PATTERN.exec(sentence);
+    if (localAct) {
+      return normalizeActivityLabel(localAct[0]);
+    }
+  }
+  const globalAct = ACTIVITY_LEXICON_PATTERN.exec(text);
+  return normalizeActivityLabel(globalAct?.[0] ?? null);
+}
 
 function normalizeActivityLabel(raw: string | null): string | null {
   if (!raw) return null;
@@ -268,10 +307,8 @@ export class LocalBaselineSemanticExtractor implements SemanticExtractor {
         continue;
       }
 
-      const actMatch = ACTIVITY_LEXICON_PATTERN.exec(trimmed);
-      const activityTopic = normalizeActivityLabel(actMatch?.[0] ?? null);
-      const timingMatch = TIMING_HINT_PATTERN.exec(trimmed);
-      const timingHint = timingMatch ? timingMatch[0].toLowerCase() : null;
+      const activityTopic = extractActivityTopic(trimmed);
+      const timingHint = extractTimingHint(trimmed);
 
       // 1. Safety-sensitive context (conservative exclusion signal, never clinical diagnosis)
       const safetyMatch = SAFETY_SENSITIVE_PATTERN.exec(trimmed);
@@ -416,16 +453,19 @@ export class LocalBaselineSemanticExtractor implements SemanticExtractor {
           detectedErrorCode = 'CONTRADICTORY_UNRESOLVED';
         }
 
+        const reminderTopic = extractActivityTopic(trimmed, reqMatch.index) ?? activityTopic;
+        const reminderTiming = extractTimingHint(trimmed, reqMatch.index) ?? timingHint;
+
         pushSignal({
           signalType: 'requested_reminder',
           supportingTextEvidence: findEvidenceSpan(trimmed, reqMatch),
           userIntent: contradictorySameTurn
             ? 'Contradictory request and cancellation in the same message'
             : 'User explicitly requested a reminder',
-          associatedActivityOrGoal: activityTopic,
+          associatedActivityOrGoal: reminderTopic,
           explicitOrInferred: 'explicit',
           temporalContext: 'future',
-          relevantTimingPreference: timingHint,
+          relevantTimingPreference: reminderTiming,
           negationOrContradictionStatus: status,
           uncertaintyLevel: contradictorySameTurn ? 0.9 : 0.1,
           updatesExistingPreference: false,

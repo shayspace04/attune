@@ -86,6 +86,8 @@ export function humanStatusLabel(status: OpportunityStatus): string {
       return 'Delivered';
     case 'SCHEDULED':
       return 'Scheduled';
+    case 'AWAITING_CLARIFICATION':
+      return 'Needs your confirmation';
     case 'DEFERRED':
       return 'Waiting for a better time';
     case 'SUPPRESSED':
@@ -180,6 +182,12 @@ export function humanReasonLabel(
       return 'Held back safely while context was unclear';
     case 'SCHEDULE_CONFLICT_DEFERRED':
       return 'Moved later to respect your schedule note';
+    case 'REQUESTED_TIME_IN_QUIET_HOURS':
+      return 'Requested time falls inside quiet hours';
+    case 'REQUESTED_TIME_PAST':
+      return 'Requested time has already passed';
+    case 'AMBIGUOUS_TIMING_CLARIFICATION':
+      return 'Waiting for a clearer time';
     default:
       return fallbackMessage ?? 'Evaluated against your current preferences';
   }
@@ -248,6 +256,7 @@ export function formatHourRange(startHour: number, endHour: number): string {
 const STATUS_FOCUS_RANK: Record<OpportunityStatus, number> = {
   DELIVERED: 6,
   SCHEDULED: 5,
+  AWAITING_CLARIFICATION: 5,
   CANCELLED: 4,
   DEFERRED: 3,
   EXPIRED: 2,

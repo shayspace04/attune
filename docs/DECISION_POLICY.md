@@ -4,11 +4,11 @@
 
 - `SEND` — Deliver validated notification (`DELIVERED`)
 - `SCHEDULE` — Queue opportunity for an eligible future window (`SCHEDULED`)
-- `DEFER` — Postpone evaluation/delivery due to local quiet hours, temporary schedule conflict, cooldown, or competition (`DEFERRED`)
+- `DEFER` — Postpone evaluation/delivery due to local quiet hours, temporary schedule conflict, cooldown, or competition (`DEFERRED`, storing the checkpoint in `nextEvaluationAt` while keeping `scheduledFor = null`)
 - `SUPPRESS` — Decline interruption due to policy constraint, space request, superseded preference, budget limit, or reprioritisation (`SUPPRESSED`)
 - `CANCEL` — Terminate a previously scheduled opportunity after consent withdrawal, preference supersession, activity completion, or category opt-out (`CANCELLED`)
 - `EXPIRE` — Close stale opportunity whose expiry timestamp passed (`EXPIRED`)
-- `ABSTAIN` — Intentional silence when evidence is insufficient, tentative/hypothetical (`requiresUserConfirmation`), contradictory, or permissions are disabled
+- `ABSTAIN` — Intentional silence when evidence is insufficient, tentative/hypothetical (`requiresUserConfirmation`), contradictory, permissions are disabled, or timing requires user clarification (`AWAITING_CLARIFICATION`)
 
 ## 2. Deterministic Governance Precedence
 
@@ -23,8 +23,12 @@ Governance checks run before and override any relevance score or semantic extrac
 8. Category disabled (`CATEGORY_DISABLED`)
 9. Matching activity already completed via `ActivityEvent` or same-day submitted conversation (`ACTIVITY_ALREADY_COMPLETED` → `CANCEL`)
 10. Insufficient evidence or unconfirmed tentative/passive signals (`REQUIRES_USER_CONFIRMATION` / `INSUFFICIENT_EVIDENCE` → `ABSTAIN`)
-11. Temporary schedule conflict (`SCHEDULE_CONFLICT_DEFERRED` → `DEFER`)
-12. Local IANA timezone quiet hours (`QUIET_HOURS_ACTIVE` → `DEFER` / `EXPIRE`)
+11. Temporal clarification checks (`AMBIGUOUS_TIMING_CLARIFICATION`, `REQUESTED_TIME_PAST` → `AWAITING_CLARIFICATION` without inventing delivery times)
+12. Temporary schedule conflict (`SCHEDULE_CONFLICT_DEFERRED` → `DEFER` when target time precedes conflict boundary)
+13. Local IANA timezone quiet hours evaluated against **target delivery time** (`scheduledFor` / `requestedFor` / future `earliestEligibleAt`), not request time (`evaluatedAt`):
+    - An explicit `requestedFor` falling inside quiet hours transitions to `AWAITING_CLARIFICATION` (`REQUESTED_TIME_IN_QUIET_HOURS`) rather than silently substituting a morning slot.
+    - Future eligible requests made during quiet hours (e.g., requesting 7 PM at midnight) preserve `requestedFor` and schedule for 7 PM.
+    - Optional nudges or immediate requests falling in quiet hours `DEFER` with `nextEvaluationAt = nextQuietHoursEndIso` and `scheduledFor = null`.
 
 ## 3. Dynamic Relevance Scoring Formula (Prototype Assumptions)
 

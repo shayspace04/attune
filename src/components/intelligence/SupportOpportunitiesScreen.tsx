@@ -17,6 +17,7 @@ interface SupportOpportunitiesScreenProps {
 const PILL_STYLES: Record<SupportOpportunity['status'], string> = {
   DELIVERED: 'bg-[#EBF2EC] text-[#1E472D] border-[#9CB9A3]',
   SCHEDULED: 'bg-[#F3F1FA] text-[#3C355E] border-[#DCD8EC]',
+  AWAITING_CLARIFICATION: 'bg-[#FBF6F1] text-[#6B4226] border-[#E8C9B5]',
   DEFERRED: 'bg-[#F9EFE8] text-[#6B4226] border-[#E8C9B5]',
   SUPPRESSED: 'bg-[#F3EFE6] text-[#4D6C65] border-[#DFD9CC]',
   CANCELLED: 'bg-[#F9EFE8] text-[#7A3529] border-[#DFB5A7]',
@@ -63,9 +64,18 @@ export function SupportOpportunitiesScreen({
               .map((id) => signalMap.get(id))
               .filter((s): s is NonNullable<typeof s> => Boolean(s));
 
-            const relevantTime = opp.scheduledFor
-              ? `Scheduled for ${formatLocalDateTime(opp.scheduledFor, tz)}`
-              : `Expires ${formatLocalDateTime(opp.expiresAt, tz)}`;
+            const relevantTime =
+              opp.status === 'DELIVERED' && opp.deliveredAt
+                ? `Delivered ${formatLocalDateTime(opp.deliveredAt, tz)}`
+                : opp.status === 'SCHEDULED' && opp.scheduledFor
+                  ? `Scheduled for ${formatLocalDateTime(opp.scheduledFor, tz)}`
+                  : opp.status === 'DEFERRED' && opp.nextEvaluationAt
+                    ? `Next evaluation ${formatLocalDateTime(opp.nextEvaluationAt, tz)}`
+                    : opp.status === 'AWAITING_CLARIFICATION'
+                      ? opp.requestedFor
+                        ? `Requested ${formatLocalDateTime(opp.requestedFor, tz)} (needs confirmation)`
+                        : 'Needs time clarification'
+                      : `Expires ${formatLocalDateTime(opp.expiresAt, tz)}`;
 
             return (
               <article

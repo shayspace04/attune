@@ -9,8 +9,11 @@ export function createCustomUserState(params: {
   id: string;
   displayName: string;
   nowIso: string;
+  timezone?: string;
   selectedGoals?: string[];
   preferredActivities?: string[];
+  preferredWindows?: SimulationState['preferences']['preferredWindows'];
+  quietHours?: Partial<SimulationState['preferences']['quietHours']>;
   notificationConsent?: boolean;
   notificationsEnabled?: boolean;
   contextObservationConsent?: boolean;
@@ -19,20 +22,21 @@ export function createCustomUserState(params: {
     user: {
       id: params.id,
       displayName: params.displayName,
-      timezone: 'UTC',
+      timezone: params.timezone ?? 'UTC',
       createdAt: params.nowIso,
       isSyntheticFixture: false,
     },
     preferences: {
       selectedGoals: params.selectedGoals ?? [],
       preferredActivities: params.preferredActivities ?? [],
-      preferredWindows: [{ startHour: 9, endHour: 20, label: 'Daytime' }],
+      preferredWindows: params.preferredWindows ?? [{ startHour: 9, endHour: 20, label: 'Daytime' }],
       quietHours: {
         enabled: true,
         startHour: 22,
         startMinute: 0,
         endHour: 7,
         endMinute: 0,
+        ...params.quietHours,
       },
       disabledCategories: [],
       maxOptionalPerDay: 1,

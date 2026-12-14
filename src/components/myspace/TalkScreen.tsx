@@ -12,6 +12,7 @@ import {
   humanCategoryLabel,
   humanExtractionModeLabel,
 } from '../../utils/humanLabels.ts';
+import { buildTalkResponse } from '../../utils/talkResponse.ts';
 
 interface TalkScreenProps {
   simulation: SimulationState;
@@ -41,8 +42,6 @@ function buildPrototypeAcknowledgment(
   event: ConversationEvent,
   isLatest: boolean,
 ): { text: string; needsConfirmationTopic?: string | null } {
-  const tz = simulation.user.timezone;
-
   if (event.selectedActionChip === 'take_a_moment') {
     return { text: 'Take all the time you need. Things will stay quiet here.' };
   }
@@ -53,41 +52,6 @@ function buildPrototypeAcknowledgment(
     return {
       text: `Thank you for checking in (${event.selectedFeelingTag ?? 'noted'}). You can keep things quiet or try a short activity anytime.`,
     };
-  }
-
-  // Dynamic check against runtime opportunities linked to this conversation event
-  const linkedOpp = simulation.opportunities.find((o) =>
-    o.supportingEventIds.includes(event.id),
-  );
-  if (linkedOpp) {
-    const labelLower =
-      linkedOpp.category === 'little_moments'
-        ? 'Little Moments invitation'
-        : humanCategoryLabel(linkedOpp.category).toLowerCase();
-    if (linkedOpp.status === 'CANCELLED') {
-      return {
-        text: `Got it—I've cancelled the ${labelLower} for ${linkedOpp.activityHint ?? linkedOpp.associatedGoal ?? 'that activity'}.`,
-      };
-    }
-    if (linkedOpp.status === 'SCHEDULED' && linkedOpp.scheduledFor) {
-      const topic = linkedOpp.activityHint ?? linkedOpp.associatedGoal;
-      return {
-        text: topic
-          ? `Got it—scheduled a reminder (${topic}) for around ${formatLocalDateTime(linkedOpp.scheduledFor, tz)}.`
-          : `Got it—scheduled your reminder for around ${formatLocalDateTime(linkedOpp.scheduledFor, tz)}.`,
-      };
-    }
-    if (linkedOpp.status === 'DELIVERED') {
-      return {
-        text: `Your ${labelLower} was delivered to your inbox.`,
-      };
-    }
-    if (linkedOpp.status === 'SUPPRESSED' || linkedOpp.status === 'DEFERRED') {
-      const reason = linkedOpp.decisionHistory.at(-1)?.reasons[0]?.message;
-      return {
-        text: reason ?? 'Noted. Holding back reminders right now to respect your space and preferences.',
-      };
-    }
   }
 
   if (isLatest) {
@@ -118,8 +82,10 @@ function buildPrototypeAcknowledgment(
     }
   }
 
+  const response = buildTalkResponse(simulation, event.id);
   return {
-    text: 'Thank you for sharing. Everything stays calm and quiet unless you explicitly ask for a reminder or activity.',
+    text: response.text,
+    needsConfirmationTopic: response.confirmationTopic ?? null,
   };
 }
 

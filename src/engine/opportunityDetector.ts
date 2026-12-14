@@ -11,7 +11,7 @@ import {
   hoursBetween,
   isSameCalendarDay,
   parseIsoMs,
-  resolveTimingHintToEarliestIso,
+  resolveTemporalExpression,
 } from '../utils/time.ts';
 import { isLittleMomentsTopic, normalizeLittleMomentActivity } from './littleMomentsGames.ts';
 import { extractOpenThreads } from './openThread.ts';
@@ -54,6 +54,83 @@ function isTopicBlocked(
   return blocked.some((b) => lower.includes(b) || b.includes(lower));
 }
 
+function canonicalActivityCluster(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const lower = raw.toLowerCase().trim();
+  if (!lower) return null;
+  if (/journal|reflect/.test(lower)) return 'reflection_journaling';
+  if (/box breathing|breath/.test(lower)) return 'breathing';
+  if (/meditat|body scan|grounding/.test(lower)) return 'mindfulness';
+  if (/stretch/.test(lower)) return 'stretching';
+  if (/tic[\s-]?tac|memory|card\s*match|little moments|game|play/.test(lower)) return 'play';
+  if (/small win|appreciat/.test(lower)) return 'small_wins';
+  return lower;
+}
+
+function opportunitiesSemanticallyOverlap(
+  existing: SupportOpportunity,
+  candidate: SupportOpportunity,
+): boolean {
+  if (existing.category === candidate.category) {
+    const sameGoal =
+      (existing.associatedGoal ?? '').toLowerCase() ===
+      (candidate.associatedGoal ?? '').toLowerCase();
+    const sameActivity =
+      (existing.activityHint ?? '').toLowerCase() ===
+      (candidate.activityHint ?? '').toLowerCase();
+    return sameGoal || sameActivity;
+  }
+
+  // Cross-category overlap: an optional proactive nudge (goal_checkin, gentle_exercise,
+  // reflection_prompt) must not duplicate an explicit requested_reminder / essential_care
+  // for the same canonical topic or from the same conversation turn.
+  // Never suppress an explicit user-requested reminder because of an earlier optional nudge.
+  if (!candidate.isOptionalNudge && existing.isOptionalNudge) {
+    return false;
+  }
+
+  const isRequestedPlusOptional = existing.isOptionalNudge !== candidate.isOptionalNudge;
+
+  const isOptionalCoreOverlap =
+    isRequestedPlusOptional &&
+    (candidate.category === 'goal_checkin' ||
+      candidate.category === 'gentle_exercise' ||
+      candidate.category === 'reflection_prompt' ||
+      existing.category === 'goal_checkin' ||
+      existing.category === 'gentle_exercise' ||
+      existing.category === 'reflection_prompt');
+
+  if (!isOptionalCoreOverlap) {
+    return false;
+  }
+
+  const sharedEvent =
+    candidate.supportingEventIds.length > 0 &&
+    candidate.supportingEventIds.some((id) => existing.supportingEventIds.includes(id));
+
+  const existingClusters = new Set(
+    [canonicalActivityCluster(existing.activityHint), canonicalActivityCluster(existing.associatedGoal)].filter(
+      (c): c is string => Boolean(c),
+    ),
+  );
+  const candidateClusters = [
+    canonicalActivityCluster(candidate.activityHint),
+    canonicalActivityCluster(candidate.associatedGoal),
+  ].filter((c): c is string => Boolean(c));
+
+  const sharedCluster = candidateClusters.some((c) => existingClusters.has(c));
+
+  if (sharedCluster) {
+    return true;
+  }
+
+  if (sharedEvent && !existing.isOptionalNudge && candidate.isOptionalNudge) {
+    return true;
+  }
+
+  return false;
+}
+
 function isDuplicateOpportunity(
   candidate: SupportOpportunity,
   existingOpportunities: readonly SupportOpportunity[],
@@ -61,31 +138,22 @@ function isDuplicateOpportunity(
 ): boolean {
   const dedupWindowHours = 18;
   return existingOpportunities.some((existing) => {
-    if (existing.category !== candidate.category) {
-      return false;
-    }
-
     if (
+      existing.category === candidate.category &&
       candidate.supportingEventIds.length > 0 &&
       candidate.supportingEventIds.some((id) => existing.supportingEventIds.includes(id))
     ) {
       return true;
     }
 
-    const sameGoal =
-      (existing.associatedGoal ?? '').toLowerCase() ===
-      (candidate.associatedGoal ?? '').toLowerCase();
-    const sameActivity =
-      (existing.activityHint ?? '').toLowerCase() ===
-      (candidate.activityHint ?? '').toLowerCase();
-
-    if (!sameGoal && !sameActivity) {
+    if (!opportunitiesSemanticallyOverlap(existing, candidate)) {
       return false;
     }
 
     if (
       existing.status === 'DETECTED' ||
       existing.status === 'VALIDATED' ||
+      existing.status === 'AWAITING_CLARIFICATION' ||
       existing.status === 'SCHEDULED' ||
       existing.status === 'DEFERRED'
     ) {
@@ -180,14 +248,45 @@ export function detectSupportOpportunities(
         ? cleanTopic
         : state.preferences.preferredActivities[0] ?? null;
 
-    let earliest =
-      delayHours > 0
-        ? addHoursIso(sig.timestamp, delayHours)
-        : timingHint
-          ? resolveTimingHintToEarliestIso(timingHint, sig.timestamp, timeZone)
-          : evaluatedAt;
+    let requestedFor: string | null = null;
+    let requestedWindow: SupportOpportunity['requestedWindow'] = null;
+    let timingResolutionStatus: SupportOpportunity['timingResolutionStatus'] = 'immediate';
+    let earliest = evaluatedAt;
 
-    if (reconciledContext?.deferUntilIso && parseIsoMs(reconciledContext.deferUntilIso) > parseIsoMs(earliest)) {
+    if (delayHours > 0) {
+      earliest = addHoursIso(sig.timestamp, delayHours);
+      requestedFor = earliest;
+      timingResolutionStatus = 'exact';
+    } else if (timingHint) {
+      const resolution = resolveTemporalExpression(
+        timingHint,
+        sig.timestamp,
+        timeZone,
+        state.preferences.preferredWindows,
+      );
+      if (resolution.kind === 'exact' && resolution.targetIso) {
+        requestedFor = resolution.targetIso;
+        earliest = resolution.targetIso;
+        timingResolutionStatus = 'exact';
+      } else if (resolution.kind === 'approximate_window' && resolution.targetIso) {
+        requestedWindow = resolution.window;
+        earliest = resolution.targetIso;
+        timingResolutionStatus = 'approximate_window';
+      } else if (resolution.kind === 'past') {
+        requestedFor = resolution.targetIso;
+        earliest = evaluatedAt;
+        timingResolutionStatus = 'past_time';
+      } else if (resolution.kind === 'ambiguous') {
+        earliest = evaluatedAt;
+        timingResolutionStatus = 'ambiguous';
+      }
+    }
+
+    if (
+      !requestedFor &&
+      reconciledContext?.deferUntilIso &&
+      parseIsoMs(reconciledContext.deferUntilIso) > parseIsoMs(earliest)
+    ) {
       earliest = reconciledContext.deferUntilIso;
     }
 
@@ -206,12 +305,17 @@ export function detectSupportOpportunities(
       associatedGoal: goal,
       activityHint,
       createdAt: evaluatedAt,
+      requestedFor,
+      requestedWindow,
       earliestEligibleAt: earliest,
+      nextEvaluationAt: null,
       expiresAt: addHoursIso(earliest, DEFAULT_EXPIRY_HOURS[category]),
       relevanceInputs: { ...EMPTY_RELEVANCE_INPUTS },
       relevanceScore: 0,
       status: 'DETECTED',
       scheduledFor: null,
+      deliveredAt: null,
+      timingResolutionStatus,
       decisionHistory: [],
     });
   }

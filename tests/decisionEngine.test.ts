@@ -120,7 +120,8 @@ describe('ATTUNE Phase 1 — Core Decision Engine & Governance', () => {
     expect(state.notificationEvents).toHaveLength(0);
     expect(state.opportunities.some((o) => o.status === 'DEFERRED')).toBe(true);
     const deferredOpp = state.opportunities.find((o) => o.status === 'DEFERRED')!;
-    expect(deferredOpp.scheduledFor).toBe('2026-12-14T07:05:00.000Z');
+    expect(deferredOpp.scheduledFor).toBeNull();
+    expect(deferredOpp.nextEvaluationAt).toBe('2026-12-14T07:05:00.000Z');
   });
 
   it('5. Different users with identical inactivity periods produce state-driven distinct decisions', () => {

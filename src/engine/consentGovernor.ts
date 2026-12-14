@@ -40,6 +40,7 @@ function matchesTopic(a: string | null | undefined, b: string | null | undefined
   const la = a.toLowerCase();
   const lb = b.toLowerCase();
   if (la === lb || la.includes(lb) || lb.includes(la)) return true;
+  if (/journal|reflect/.test(la) && /journal|reflect/.test(lb)) return true;
   // Generic play break/invitation matches any completed Little Moments game
   const genericPlay = ['light-hearted game', 'light-hearted break', 'playful break', 'little moments'];
   if (
@@ -554,8 +555,56 @@ export function evaluateGovernanceConstraints(
     };
   }
 
+  // 8b. Temporal clarification checks (ambiguous, past, or unsupported timing requests)
+  if (opportunity.timingResolutionStatus === 'ambiguous') {
+    return {
+      allowed: false,
+      recommendedAction: 'ABSTAIN',
+      resultingStatus: 'AWAITING_CLARIFICATION',
+      deferredUntil: null,
+      intentionalSilence: true,
+      reasons: [
+        makeReason(
+          'AMBIGUOUS_TIMING_CLARIFICATION',
+          'Requested reminder time was ambiguous; asking the user to clarify rather than guessing.',
+          `timingResolutionStatus=ambiguous`,
+          'Never invent a precise delivery timestamp from an ambiguous timing expression.',
+        ),
+      ],
+    };
+  }
+
+  if (opportunity.timingResolutionStatus === 'past_time') {
+    return {
+      allowed: false,
+      recommendedAction: 'ABSTAIN',
+      resultingStatus: 'AWAITING_CLARIFICATION',
+      deferredUntil: null,
+      intentionalSilence: true,
+      reasons: [
+        makeReason(
+          'REQUESTED_TIME_PAST',
+          'Requested reminder time has already passed; asking the user for a new time.',
+          `requestedFor=${opportunity.requestedFor ?? 'past'} < evaluatedAt=${evaluatedAt}`,
+          'Never silently schedule a reminder in the past.',
+        ),
+      ],
+    };
+  }
+
   // 9. Temporary schedule conflict deferral (e.g., "don't remind me tonight, perhaps tomorrow")
-  if (reconciledContext?.deferUntilIso && evalMs < parseIsoMs(reconciledContext.deferUntilIso)) {
+  const explicitTargetIso = opportunity.scheduledFor ?? opportunity.requestedFor ?? evaluatedAt;
+  const candidateTargetIso =
+    opportunity.scheduledFor ??
+    opportunity.requestedFor ??
+    (parseIsoMs(opportunity.earliestEligibleAt) > evalMs
+      ? opportunity.earliestEligibleAt
+      : evaluatedAt);
+
+  if (
+    reconciledContext?.deferUntilIso &&
+    parseIsoMs(explicitTargetIso) < parseIsoMs(reconciledContext.deferUntilIso)
+  ) {
     if (parseIsoMs(reconciledContext.deferUntilIso) >= expiresMs) {
       return {
         allowed: false,
@@ -591,9 +640,27 @@ export function evaluateGovernanceConstraints(
     };
   }
 
-  // 10. Quiet hours check in user's IANA timezone
-  if (isWithinQuietHours(evaluatedAt, state.preferences.quietHours, timeZone)) {
-    const resumeAt = nextQuietHoursEndIso(evaluatedAt, state.preferences.quietHours, timeZone);
+  // 10. Quiet hours check in user's IANA timezone against TARGET delivery time (not request time)
+  if (isWithinQuietHours(candidateTargetIso, state.preferences.quietHours, timeZone)) {
+    if (!opportunity.isOptionalNudge && opportunity.requestedFor) {
+      return {
+        allowed: false,
+        recommendedAction: 'ABSTAIN',
+        resultingStatus: 'AWAITING_CLARIFICATION',
+        deferredUntil: null,
+        intentionalSilence: true,
+        reasons: [
+          makeReason(
+            'REQUESTED_TIME_IN_QUIET_HOURS',
+            'Requested reminder time falls inside user quiet hours; asking for confirmation or another time.',
+            `requestedFor=${opportunity.requestedFor}, timeZone=${timeZone}`,
+            'Never silently overwrite an explicit requested time that falls in quiet hours.',
+          ),
+        ],
+      };
+    }
+
+    const resumeAt = nextQuietHoursEndIso(candidateTargetIso, state.preferences.quietHours, timeZone);
     if (parseIsoMs(resumeAt) >= expiresMs) {
       return {
         allowed: false,
@@ -621,9 +688,9 @@ export function evaluateGovernanceConstraints(
       reasons: [
         makeReason(
           'QUIET_HOURS_ACTIVE',
-          `Quiet hours active in ${timeZone}; deferring until ${resumeAt}.`,
-          `evaluatedAt=${evaluatedAt}, timeZone=${timeZone}`,
-          'Respect user quiet hours in their local IANA timezone (including midnight crossing & DST).',
+          `Target delivery window falls in quiet hours (${timeZone}); re-evaluating after ${resumeAt}.`,
+          `candidateTargetIso=${candidateTargetIso}, timeZone=${timeZone}`,
+          'Respect user quiet hours in their local IANA timezone against delivery time, not request time.',
         ),
       ],
     };

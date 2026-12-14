@@ -47,10 +47,18 @@ function appendDecision(
   opportunity: SupportOpportunity,
   decision: DecisionResult,
 ): SupportOpportunity {
+  const isDeferred = decision.resultingStatus === 'DEFERRED';
+  const isScheduledOrDelivered =
+    decision.resultingStatus === 'SCHEDULED' || decision.resultingStatus === 'DELIVERED';
   return {
     ...opportunity,
     status: decision.resultingStatus,
-    scheduledFor: decision.scheduledFor,
+    scheduledFor: isScheduledOrDelivered ? decision.scheduledFor : null,
+    nextEvaluationAt: isDeferred ? decision.scheduledFor : null,
+    deliveredAt:
+      decision.resultingStatus === 'DELIVERED'
+        ? decision.evaluatedAt
+        : opportunity.deliveredAt ?? null,
     relevanceScore: decision.relevanceScore,
     decisionHistory: [...opportunity.decisionHistory, decision],
   };
