@@ -9,6 +9,8 @@ import {
   selectFocusOpportunity,
 } from '../utils/humanLabels.ts';
 
+declare const __APP_COMMIT__: string | undefined;
+
 interface ReviewerToolbarProps {
   open: boolean;
   onToggleOpen: () => void;
@@ -66,6 +68,12 @@ export function ReviewerToolbar({
               Latest: {humanStatusLabel(latestOpp.status)}
             </span>
           )}
+          <span
+            className="rounded-full border border-[#E4DFD3] bg-white px-2 py-0.5 font-mono text-[10px] text-[#4D6C65]"
+            title="Deployed build commit"
+          >
+            {typeof __APP_COMMIT__ === 'string' ? __APP_COMMIT__ : 'local'}
+          </span>
         </div>
       </div>
 

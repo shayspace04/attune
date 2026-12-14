@@ -1,8 +1,21 @@
+import { execSync } from 'node:child_process'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { loadEnv, type Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 import { handleExtractContextHttp } from './api/extract-context.ts'
+
+function resolveCommitSha(): string {
+  const vercelSha = process.env.VERCEL_GIT_COMMIT_SHA?.trim()
+  if (vercelSha) return vercelSha.slice(0, 7)
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString('utf8')
+      .trim()
+  } catch {
+    return 'local'
+  }
+}
 
 function localApiMiddlewarePlugin(): Plugin {
   return {
@@ -54,6 +67,9 @@ function localApiMiddlewarePlugin(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
+  define: {
+    __APP_COMMIT__: JSON.stringify(resolveCommitSha()),
+  },
   plugins: [react(), tailwindcss(), localApiMiddlewarePlugin()],
   test: {
     environment: 'node',
