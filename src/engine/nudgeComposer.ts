@@ -65,9 +65,15 @@ const CANONICAL_SAFE_LABELS: readonly string[] = [
   'evening reflection',
   'sleep wind-down',
   'quiet pause',
+  'short reflection',
+  'box breathing',
   'tic-tac-toe',
   'memory match',
   'stay calm',
+  'manage stress',
+  'reduce stress',
+  'sleep better',
+  'wind down',
   'journaling',
   'breathing',
   'reflection',
@@ -77,6 +83,99 @@ const CANONICAL_SAFE_LABELS: readonly string[] = [
   'reading',
   'walking',
 ];
+
+const VERB_LEADING_PHRASE_PATTERN =
+  /^(stay|keep|feel|manage|reduce|lower|handle|cope|sleep|rest|wind|unwind|slow|calm|breathe|stretch|walk|read|write|journal|reflect|pause|relax|focus|take|build|get|find|practice|clear|settle|ease|improve|start|finish|play|try)\b/i;
+
+const ACTIVITY_NOUN_OVERRIDES: Record<string, { noun: string; subject: string }> = {
+  breathe: { noun: 'breathing', subject: 'breathing' },
+  breathing: { noun: 'breathing', subject: 'breathing' },
+  stretch: { noun: 'stretching', subject: 'stretching' },
+  reflect: { noun: 'reflection', subject: 'reflection' },
+  journal: { noun: 'journaling', subject: 'journaling' },
+  walk: { noun: 'a short walk', subject: 'short walk' },
+  read: { noun: 'some reading', subject: 'reading session' },
+  ground: { noun: 'grounding', subject: 'grounding' },
+  'stay calm': { noun: 'a calm break', subject: 'calm break' },
+  calm: { noun: 'a calm break', subject: 'calm break' },
+  relax: { noun: 'a calm break', subject: 'calm break' },
+  'manage stress': { noun: 'a calm break', subject: 'calm break' },
+  'reduce stress': { noun: 'a calm break', subject: 'calm break' },
+  'wind down': { noun: 'winding down', subject: 'wind-down' },
+  unwind: { noun: 'winding down', subject: 'wind-down' },
+  'sleep better': { noun: 'winding down', subject: 'wind-down' },
+  'sleep wind-down': { noun: 'winding down', subject: 'wind-down' },
+  focus: { noun: 'a quiet focus break', subject: 'focus break' },
+  pause: { noun: 'a quiet pause', subject: 'quiet pause' },
+  'take a breath': { noun: 'a quiet pause', subject: 'quiet pause' },
+};
+
+const GRAMMATICAL_MALFORMED_PATTERNS: readonly RegExp[] = [
+  /\b(?:your|my|the)\s+(?:a|an)\s+/i,
+  /\b(?:for|about|around)\s+(?:to\s+|stay\s+calm|manage\s+stress|reduce\s+stress|sleep\s+better|feel\s+steadier|wind\s+down|unwind|take\s+a\b)/i,
+  /\b([a-z]{3,})\s+\1\b/i,
+];
+
+interface GrammarSlots {
+  goal: string;
+  activity: string;
+  goalAction: string;
+  activityNoun: string;
+  activitySubject: string;
+}
+
+function formatGoalAction(safeGoal: string): string {
+  if (!safeGoal || safeGoal === 'your goal') {
+    return 'to check in';
+  }
+  if (safeGoal === 'sleep wind-down') {
+    return 'to wind down';
+  }
+  if (VERB_LEADING_PHRASE_PATTERN.test(safeGoal)) {
+    return `to ${safeGoal}`;
+  }
+  return `for ${safeGoal}`;
+}
+
+function buildGrammarSlots(
+  safeGoal: string,
+  safeActivity: string,
+  category: SupportOpportunity['category'],
+): GrammarSlots {
+  const goalAction = formatGoalAction(safeGoal);
+
+  let activityNoun = safeActivity;
+  let activitySubject = safeActivity.replace(/^(?:a|an|some)\s+/i, '').trim() || 'short break';
+
+  const override = ACTIVITY_NOUN_OVERRIDES[safeActivity];
+  if (override) {
+    activityNoun = override.noun;
+    activitySubject = override.subject;
+  } else if (
+    VERB_LEADING_PHRASE_PATTERN.test(safeActivity) &&
+    !/^(?:quiet|short|box|memory|tic|evening|morning)\b/i.test(safeActivity)
+  ) {
+    activityNoun = category === 'little_moments' ? 'a quick game' : 'a short break';
+    activitySubject = category === 'little_moments' ? 'quick game' : 'short break';
+  }
+
+  return {
+    goal: safeGoal,
+    activity: safeActivity,
+    goalAction,
+    activityNoun,
+    activitySubject,
+  };
+}
+
+function renderTemplateString(template: string, slots: GrammarSlots): string {
+  return template
+    .replaceAll('{goalAction}', slots.goalAction)
+    .replaceAll('{activityNoun}', slots.activityNoun)
+    .replaceAll('{activitySubject}', slots.activitySubject)
+    .replaceAll('{goal}', slots.goal)
+    .replaceAll('{activity}', slots.activity);
+}
 
 function sanitizePlaceholder(value: string | null, fallback: string): string {
   if (!value) {
@@ -132,6 +231,12 @@ export function validateNotificationCopy(
   for (const pattern of DISALLOWED_COPY_PATTERNS) {
     if (pattern.test(combined)) {
       violations.push(`Disallowed copy pattern matched: ${pattern.source}`);
+    }
+  }
+
+  for (const grammarPattern of GRAMMATICAL_MALFORMED_PATTERNS) {
+    if (grammarPattern.test(combined)) {
+      violations.push(`Ungrammatical or awkward dynamic phrasing detected: ${grammarPattern.source}`);
     }
   }
 
@@ -254,15 +359,10 @@ export function buildCompositionContext(
 
 function renderVariant(
   variant: CuratedNotificationVariant,
-  safeGoal: string,
-  safeActivity: string,
+  slots: GrammarSlots,
 ): { title: string; body: string } {
-  const title = variant.title
-    .replaceAll('{goal}', safeGoal)
-    .replaceAll('{activity}', safeActivity);
-  const body = variant.bodyTemplate
-    .replaceAll('{goal}', safeGoal)
-    .replaceAll('{activity}', safeActivity);
+  const title = renderTemplateString(variant.title, slots);
+  const body = renderTemplateString(variant.bodyTemplate, slots);
   return { title, body };
 }
 
@@ -273,8 +373,7 @@ function matchesKeywords(hintLower: string, keywords?: readonly string[]): boole
 
 function selectCuratedVariant(
   opportunity: SupportOpportunity,
-  safeGoal: string,
-  safeActivity: string,
+  slots: GrammarSlots,
   context?: CompositionContext,
 ): CuratedNotificationVariant | null {
   const pool = CURATED_NOTIFICATION_VARIANTS.filter(
@@ -331,7 +430,7 @@ function selectCuratedVariant(
   let bestScore = Number.NEGATIVE_INFINITY;
 
   candidates.forEach((variant, idx) => {
-    const rendered = renderVariant(variant, safeGoal, safeActivity);
+    const rendered = renderVariant(variant, slots);
     let score = 0;
 
     // Slight tie-breaker favoring curated primary variants when no conflict
@@ -391,23 +490,22 @@ export function composeNotification(
   const safeGoal = sanitizePlaceholder(opportunity.associatedGoal, 'your goal');
   const safeActivity = sanitizePlaceholder(
     opportunity.activityHint,
-    opportunity.category === 'little_moments' ? 'a quick game' : 'breathing',
+    opportunity.category === 'little_moments' ? 'a quick game' : 'a short break',
   );
+  const slots = buildGrammarSlots(safeGoal, safeActivity, opportunity.category);
 
   const selectedVariant = customOverridePassed
     ? null
-    : selectCuratedVariant(opportunity, safeGoal, safeActivity, context);
+    : selectCuratedVariant(opportunity, slots, context);
 
-  let title = template.title;
-  let body = template.bodyTemplate
-    .replaceAll('{goal}', safeGoal)
-    .replaceAll('{activity}', safeActivity);
+  let title = renderTemplateString(template.title, slots);
+  let body = renderTemplateString(template.bodyTemplate, slots);
   let templateId = template.id;
   let templateVariantId: string | undefined;
   let primaryActionLabel = 'Open activity';
 
   if (selectedVariant) {
-    const rendered = renderVariant(selectedVariant, safeGoal, safeActivity);
+    const rendered = renderVariant(selectedVariant, slots);
     title = rendered.title;
     body = rendered.body;
     templateId = selectedVariant.templateId;
@@ -439,9 +537,11 @@ export function composeNotification(
   }
 
   if (!check.valid) {
-    const safeGenericGoal = 'your goal';
-    const safeGenericActivity =
-      opportunity.category === 'little_moments' ? 'a quick game' : 'a short break';
+    const fallbackSlots = buildGrammarSlots(
+      'your goal',
+      opportunity.category === 'little_moments' ? 'a quick game' : 'a short break',
+      opportunity.category,
+    );
 
     // Retry curated candidates using strictly generic placeholders first so multi-word
     // extracted goals or literal chat phrase overlap never crash the UI.
@@ -464,7 +564,7 @@ export function composeNotification(
     ];
 
     for (const candidate of retryVariants) {
-      const genericRendered = renderVariant(candidate, safeGenericGoal, safeGenericActivity);
+      const genericRendered = renderVariant(candidate, fallbackSlots);
       const retryCheck = validateNotificationCopy(
         genericRendered.title,
         genericRendered.body,

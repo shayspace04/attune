@@ -161,7 +161,7 @@ describe('ATTUNE Human-Centred Notification Voice & Microcopy System', () => {
       undefined,
       { hasPreservedProgress: false },
     );
-    expect(otFresh.body).toContain('clean round');
+    expect(otFresh.body).toMatch(/fresh from the top/i);
     expect(otFresh.body).not.toContain('right where you left it');
     expect(otFresh.primaryActionLabel).toBe('Start again');
 
@@ -831,11 +831,87 @@ describe('ATTUNE Human-Centred Notification Voice & Microcopy System', () => {
     // falls back safely instead of crashing UI evaluation.
     const adversarial = composeNotification(longGoalOpp, undefined, {
       submittedConversationTexts: [
-        'A short your goal step is ready whenever now works. If you have a minute for your goal, a short step is ready—or feel free to skip.',
+        'Here for evening reflection when tonight feels quiet. Here if you want a moment for your goal.',
       ],
       localHour: 13,
     });
     expect(adversarial.title.length).toBeGreaterThan(0);
     expect(adversarial.body.length).toBeGreaterThan(0);
+  });
+
+  it('prevents ungrammatical dynamic copy across verb-leading goals, noun phrases, and unfamiliar goal inputs', () => {
+    // 1. Validation directly catches malformed grammar patterns
+    expect(
+      validateNotificationCopy(
+        'Checking in',
+        'If you have a minute for stay calm, a step is ready.',
+      ).valid,
+    ).toBe(false);
+    expect(
+      validateNotificationCopy(
+        'Pick up where you left off?',
+        'Your a calm break is waiting for you.',
+      ).valid,
+    ).toBe(false);
+    expect(
+      validateNotificationCopy('Pause', 'Short calm break break whenever you want.').valid,
+    ).toBe(false);
+
+    // 2. Dynamic composition produces natural phrasing across verb, noun, and unfamiliar goals
+    const cases: Array<{
+      goal: string;
+      activity: string;
+      category: SupportOpportunity['category'];
+      style: 'warm' | 'minimal' | 'light_playful';
+      hour: number;
+      preserved?: boolean;
+      forbidden?: RegExp;
+    }> = [
+      { goal: 'stay calm', activity: 'stay calm', category: 'goal_checkin', style: 'warm', hour: 13, forbidden: /\bfor stay calm\b|\bshort.*step\b/i },
+      { goal: 'stay calm', activity: 'box breathing', category: 'goal_checkin', style: 'minimal', hour: 14, forbidden: /\bfor stay calm\b/i },
+      { goal: 'manage stress', activity: 'quiet pause', category: 'requested_reminder', style: 'warm', hour: 10, forbidden: /\babout manage stress\b|\bfor manage stress\b/i },
+      { goal: 'sleep wind-down', activity: 'grounding', category: 'goal_checkin', style: 'minimal', hour: 20, forbidden: /\byour a\b/i },
+      { goal: 'evening reflection', activity: 'journaling', category: 'goal_checkin', style: 'warm', hour: 19, forbidden: /\bto evening reflection\b/i },
+      { goal: 'stay calm', activity: 'stay calm', category: 'open_thread', style: 'warm', hour: 14, preserved: true, forbidden: /\byour a\b/i },
+      { goal: 'calm my mind before commuting', activity: 'reading before lights out', category: 'gentle_exercise', style: 'minimal', hour: 21, forbidden: /\bshort.*break break\b|\byour a\b/i },
+      { goal: 'untangle worried thoughts before presentations', activity: 'stretch', category: 'requested_reminder', style: 'warm', hour: 9, forbidden: /presentations|\bfor stretch\b/i },
+      { goal: 'play break', activity: 'tic-tac-toe', category: 'little_moments', style: 'light_playful', hour: 15 },
+      { goal: 'recognize progress', activity: 'finished a long tax form', category: 'small_wins', style: 'warm', hour: 18, forbidden: /tax form/i },
+    ];
+
+    for (const c of cases) {
+      const opp = makeBaseOpp({
+        category: c.category,
+        associatedGoal: c.goal,
+        activityHint: c.activity,
+      });
+      const composed = composeNotification(opp, undefined, {
+        preferences: {
+          selectedGoals: [c.goal],
+          preferredActivities: [c.activity],
+          preferredWindows: [{ startHour: 9, endHour: 21 }],
+          quietHours: { enabled: true, startHour: 22, startMinute: 0, endHour: 7, endMinute: 0 },
+          disabledCategories: [],
+          maxOptionalPerDay: 1,
+          maxOptionalRolling7Days: 3,
+          cooldownHours: 24,
+          lowPressureMode: false,
+          preferredCommunicationStyle: c.style,
+        },
+        hasPreservedProgress: c.preserved,
+        localHour: c.hour,
+      });
+
+      const validation = validateNotificationCopy(composed.title, composed.body, [], {
+        hasPreservedProgress: c.category === 'open_thread' ? c.preserved : undefined,
+        enforceBrevity: true,
+        forbiddenDetails: c.category === 'small_wins' ? [c.activity] : [],
+      });
+      expect(validation.valid, `${c.category}/${c.goal}: ${composed.title} | ${composed.body} -> ${validation.violations.join(',')}`).toBe(true);
+      if (c.forbidden) {
+        expect(`${composed.title} ${composed.body}`).not.toMatch(c.forbidden);
+      }
+      expect(`${composed.title} ${composed.body}`).not.toMatch(/\b(feel free to skip|optional, anytime|no scores tracked)\b/i);
+    }
   });
 });

@@ -61,7 +61,7 @@ All delivery authority lives in deterministic, unit-tested TypeScript functions:
 
 ### Automated & Live Tool Verification Completed Using Antigravity
 - Static linting (`oxlint`), strict TypeScript compilation (`tsc -b --noEmit`), and production bundling (`vite build` + client secret scan verifying 0 secrets in `dist/` and Vercel `/assets/index-*.js`).
-- Unit, property-based (`fast-check`), and jsdom privacy/voice tests (`vitest run`: `83` tests across `13` files).
+- Unit, property-based (`fast-check`), and jsdom privacy/voice tests (`vitest run`: `84` tests across `13` files).
 - Real-browser Chromium Playwright end-to-end walkthroughs across Desktop (`1440×900`, `1280×900`), Tablet (`768×1024`), and Mobile (`390×844`, `360×740`) viewports, executed both in CI (`7/7` specs) and directly against live Vercel production **https://attune-omega-one.vercel.app**.
 - Live Groq `openai/gpt-oss-120b` + Upstash Redis (`attune:rl:*`) verification executed directly against `POST https://attune-omega-one.vercel.app/api/extract-context` (confirming `llm_live`, verbatim evidence grounding, atomic quota increment across concurrent calls, `400`/`413`/`405` safeguards, and discovering/fixing the `P1-3` multi-word lock-screen clamp bug in [`src/engine/nudgeComposer.ts`](../src/engine/nudgeComposer.ts)).
 

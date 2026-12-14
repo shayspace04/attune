@@ -29,10 +29,10 @@ ATTUNE should write the way a considerate person phrases a small invitation:
 
 | Rejected Copy | Reason Rejected | Approved ATTUNE Voice |
 |---|---|---|
-| *"Gentle reminder: Just checking in on your wellness journey today!"* | Overused phrase (`gentle reminder`, `wellness journey`) | **`Two minutes for calm?`** / *"A short step is ready if it fits your day—feel free to skip."* |
-| *"We noticed you haven't been active for 4 days. We miss you!!"* | Absence guilt, artificial attachment, `!!` spam | **`Pick up where you left off?`** / *"Your short reflection is right where you left it—continue anytime or let it go."* *(only when progress is genuinely saved)* |
-| *"You seem lonely—I'm always here for you 🎉"* | Unsupported clinical/loneliness claim, companionship claim, emoji | **`X or O?`** / *"Fancy a quick round of tic-tac-toe? Open only if a short game sounds nice."* *(only after explicit play interest)* |
-| *"Great job handling that tense boundary call! Keep achieving more!"* | Lock-screen accomplishment leak, forced achievement pressure | **`A moment to appreciate yourself.`** / *"A minute to notice what went well? Optional, anytime."* |
+| *"Gentle reminder: Just checking in on your wellness journey today!"* | Overused phrase (`gentle reminder`, `wellness journey`) | **`Have a quiet minute?`** / *"Here if you want a moment to stay calm."* |
+| *"We noticed you haven't been active for 4 days. We miss you!!"* | Absence guilt, artificial attachment, `!!` spam | **`Pick up where you left off?`** / *"Your short reflection is right where you left it."* *(only when progress is genuinely saved)* |
+| *"You seem lonely—I'm always here for you 🎉"* | Unsupported clinical/loneliness claim, companionship claim, emoji | **`X or O?`** / *"Fancy a quick round of tic-tac-toe?"* *(only after explicit play interest)* |
+| *"Great job handling that tense boundary call! Keep achieving more!"* | Lock-screen accomplishment leak, forced achievement pressure | **`A moment to appreciate yourself.`** / *"Want a minute to notice what went well today?"* |
 
 ---
 
@@ -67,55 +67,50 @@ Implemented in [`src/data/templates.ts`](../src/data/templates.ts) and [`src/eng
 
 ---
 
-## 6. Actual Runtime Notification Copy Audit (35 Contexts Executed)
+## 6. Actual Runtime Notification Copy Audit (Verified Live Samples)
 
-Every row below is verbatim runtime output executed against ATTUNE's engine (`anchor = 2026-12-13T18:30:00.000Z`) and verified by [`tests/notificationVoiceAndCopy.test.tsx`](../tests/notificationVoiceAndCopy.test.tsx). Each example was inspected across **10 audit criteria**: naturalness, contextual relevance, brevity, privacy, calm tone, non-repetition, autonomy, action clarity, schedule consistency, and absence of unsupported claims.
+Every row below reflects actual runtime output executed against ATTUNE's updated grammar-aware composer (`npm test` runs `tests/notificationVoiceAndCopy.test.tsx` with `84/84` total tests passing). Each example was inspected for naturalness, grammatical fit across verb/noun goals, contextual relevance, brevity, privacy, calm tone, non-repetition, autonomy, action clarity, and absence of unsupported claims or preachy "optional" disclaimers.
 
 | # | Synthetic Context | Outcome | Category | Rendered Title | Rendered Body / Reason Code | Primary CTA |
 |---:|---|---|---|---|---|---|
-| 1 | Daily active (`Scenario A: Mira`) | `DELIVERED` | `goal_checkin` | `Checking in on your pace` | `If you have a minute for evening reflection, a short step is ready—or feel free to skip.` | `Open activity` |
-| 2 | Quiet travel (`Scenario B: Noah`) | `DELIVERED` | `goal_checkin` | `Checking in on your pace` | `If you have a minute for stay calm, a short step is ready—or feel free to skip.` | `Open activity` |
+| 1 | Daily active (`Scenario A: Mira`) | `DELIVERED` | `goal_checkin` | `Winding down tonight?` | `Here for journaling when tonight feels quiet.` | `Open activity` |
+| 2 | Quiet travel (`Scenario B: Noah`) | `DELIVERED` | `goal_checkin` | `Starting slow this morning?` | `Here whenever you want a minute to stay calm.` | `Open activity` |
 | 3 | Notification fatigue (`Scenario C: Priya`) | `SUPPRESSED` | `gentle_exercise` | *(none)* | `ROLLING_7D_BUDGET_REACHED` | `—` |
 | 4 | Changed prefs (`Scenario D: Sam`) | `DELIVERED` | `gentle_exercise` | `Two quiet minutes?` | `A short breathing break, if you've got the time.` | `Take a break` |
-| 5 | Competing opps (`Scenario E: Elena`) | `DELIVERED` | `reflection_prompt` | `Space for a brief note` | `One quiet prompt is ready if you feel like noting a thought down.` | `Open activity` |
+| 5 | Competing opps (`Scenario E: Elena`) | `DELIVERED` | `reflection_prompt` | `Space for a brief note` | `One quiet prompt, if you feel like writing something down.` | `Open activity` |
 | 6 | Completed early (`Scenario F: Arjun`) | `SUPPRESSED` | `gentle_exercise` | *(none)* | `INTENTIONAL_SILENCE` *(matched completion cancelled reminder)* | `—` |
 | 7 | Requesting space (`Scenario G: Maya`) | `SILENCE` | `none` | *(none)* | `NO_SIGNAL` *(space preserved; zero push)* | `—` |
 | 8 | New sparse user (`Scenario H: Leo`) | `SILENCE` | `none` | *(none)* | `NO_SIGNAL` *(zero context, zero guessing)* | `—` |
-| 9 | Equal 6d: Daily evening repeat (`Mira`) | `DELIVERED` | `goal_checkin` | `Winding down tonight?` | `A short journaling step for evening reflection is here if evening feels open.` | `Open activity` |
+| 9 | Equal 6d: Daily evening (`Mira`) | `DELIVERED` | `goal_checkin` | `Have a quiet minute?` | `Here if you want a moment for evening reflection.` | `Open activity` |
 | 10 | Equal 6d: Travel quiet (`Noah`) | `DELIVERED` | `gentle_exercise` | `Two quiet minutes?` | `A short breathing break, if you've got the time.` | `Take a break` |
 | 11 | Equal 6d: Space request (`Maya`) | `SILENCE` | `none` | *(none)* | `NO_SIGNAL` | `—` |
 | 12 | Equal 6d: Fatigue (`Priya`) | `SUPPRESSED` | `gentle_exercise` | *(none)* | `ROLLING_7D_BUDGET_REACHED` | `—` |
-| 13 | Play 5d: Playful opt-in (`Theo`) | `DELIVERED` | `little_moments` | `X or O?` | `Fancy a quick round of tic-tac-toe? Open only if a short game sounds nice.` | `Let's play` |
+| 13 | Play 5d: Playful opt-in (`Theo`) | `DELIVERED` | `little_moments` | `X or O?` | `Fancy a quick round of tic-tac-toe?` | `Let's play` |
 | 14 | Play 5d: Games opted out (`Sam`) | `SILENCE` | `none` | *(none)* | `NO_SIGNAL` | `—` |
-| 15 | Open Thread 4d: Saved timer `1:55` (`Iris`) | `DELIVERED` | `open_thread` | `Pick up where you left off?` | `Your short reflection is right where you left it—continue anytime or let it go.` | `Continue` |
+| 15 | Open Thread 4d: Saved timer `1:55` (`Iris`) | `DELIVERED` | `open_thread` | `Pick up where you left off?` | `Your short reflection is right where you left it.` | `Continue` |
 | 16 | Open Thread 4d: Released (`Dana`) | `CANCELLED` | `open_thread` | *(none)* | `PREFERENCE_SUPERSEDED` | `—` |
-| 17 | Small Wins: Grounded progress (`Hannah`) | `DELIVERED` | `small_wins` | `A moment to appreciate yourself.` | `A minute to notice what went well? Optional, anytime.` | `Take a moment to reflect` |
-| 18 | Style `minimal` (`Reva`) | `DELIVERED` | `goal_checkin` | `Quick check-in` | `A short focus step is ready whenever now works.` | `Open activity` |
-| 19 | Explicit requested reminder morning (`Liam`) | `SCHEDULED` | `requested_reminder` | `A reminder you asked for` | `You asked for a check-in about grounding. Does now still suit you?` | `Open activity` |
-| 20 | Explicit requested reminder evening (`MiraReq`) | `DELIVERED` | `requested_reminder` | `A reminder you asked for` | `You asked for an evening check-in around journaling. Open whenever ready.` | `Open activity` |
-| 21 | Little Moments Memory Match (`Kavi`) | `DELIVERED` | `little_moments` | `A little play break?` | `Have a minute for a memory game? Calm nature cards are ready when you want.` | `Let's play` |
-| 22 | Little Moments repeat Day 2 (`Theo2`) | `DELIVERED` | `little_moments` | `Up for a quick game?` | `Still up for tic-tac-toe tonight? Two quiet minutes, no scores tracked.` | `Let's play` |
-| 23 | Open Thread clean restart (`Tara`) | `DELIVERED` | `open_thread` | `Pick up where you left off?` | `Feel like starting a clean round of memory match, or letting it go for now?` | `Start again` |
-| 24 | Small Wins repeat + `minimal` (`Hana2`) | `DELIVERED` | `small_wins` | `Pause for something steady` | `Would a quiet minute to mark what went well feel nice today?` | `Take a moment to reflect` |
-| 25 | Changed prefs: Stop reminders (`Omar`) | `SILENCE` | `none` | *(none)* | `NO_SIGNAL` *(prior goal superseded)* | `—` |
-| 26 | Changed timing: No evenings (`Zara`) | `SCHEDULED` | `goal_checkin` | `Checking in on your pace` | `If you have a minute for stay calm, a short step is ready—or feel free to skip.` | `Open activity` |
-| 27 | Ambiguous tentative text (`Mina`) | `SILENCE` | `none` | *(none)* | `NO_SIGNAL` *(requires explicit confirmation first)* | `—` |
-| 28 | Mixed/exhausted Small Win (`Ken`) | `SILENCE` | `none` | *(none)* | `NO_SIGNAL` *(held for confirmation rather than pushed)* | `—` |
-| 29 | Feedback: `Bad timing` 18:15 (`Kai`) | `DELIVERED` | `goal_checkin` | `Checking in on your pace` | `If you have a minute for stay calm, a short step is ready—or feel free to skip.` | `Open activity` |
-| 30 | Feedback: `Not relevant` (`Ria`) | `DELIVERED` | `goal_checkin` | `Quick check-in` | `A short stay calm step is ready whenever now works.` | `Open activity` |
-| 31 | Safety-sensitive input (`Rohan`) | `SUPPRESSED` | `goal_checkin` | *(none)* | `SAFETY_SENSITIVE_EXCLUDED` | `—` |
-| 32 | Consent withdrawn (`Eva`) | `SUPPRESSED` | `goal_checkin` | *(none)* | `CONSENT_WITHDRAWN` | `—` |
-| 33 | Quiet hours overlap (`Vik`) | `DEFERRED` | `gentle_exercise` | *(none)* | `QUIET_HOURS_ACTIVE` | `—` |
-| 34 | Competing moments (`Devon`, 1/day cap) | `DELIVERED` | `small_wins` | `A moment to appreciate yourself.` | `A minute to notice what went well? Optional, anytime.` | `Take a moment to reflect` |
-| 35 | Passive interest ("like X, no reminders") (`Jia`) | `SILENCE` | `none` | *(none)* | `NO_SIGNAL` | `—` |
+| 17 | Small Wins: Grounded progress (`Hannah`) | `DELIVERED` | `small_wins` | `A moment to appreciate yourself.` | `Want a minute to notice what went well today?` | `Take a moment to reflect` |
+| 18 | Style `minimal` (`Reva`) | `DELIVERED` | `goal_checkin` | `Quick check-in` | `Ready to focus whenever you want.` | `Open activity` |
+| 19 | Morning stress check (`Liam`) | `DELIVERED` | `goal_checkin` | `Starting slow this morning?` | `Here whenever you want a minute to manage stress.` | `Open activity` |
+| 20 | Requested stretch reminder (`warm`) | `DELIVERED` | `requested_reminder` | `A reminder you asked for` | `You asked for a reminder to stretch. Does now suit?` | `Open activity` |
+| 21 | Requested stress reminder (`minimal`) | `DELIVERED` | `requested_reminder` | `A reminder you asked for` | `You asked for a reminder to manage stress.` | `Open activity` |
+| 22 | Requested evening reflection (`evening`) | `DELIVERED` | `requested_reminder` | `A reminder you asked for` | `You asked for a reminder for evening reflection tonight.` | `Open activity` |
+| 23 | Little Moments Memory Match (`minimal`) | `DELIVERED` | `little_moments` | `Up for a quick game?` | `A few calm card pairs whenever you want a break.` | `Let's play` |
+| 24 | Open Thread clean restart (`Tara`) | `DELIVERED` | `open_thread` | `Pick up where you left off?` | `Want to start memory match fresh from the top?` | `Start again` |
+| 25 | Open Thread verb goal (`stay calm`) | `DELIVERED` | `open_thread` | `Pick up where you left off?` | `Your calm break is right where you left it.` | `Continue` |
+| 26 | Unfamiliar reading activity (`warm`) | `DELIVERED` | `gentle_exercise` | `A brief pause?` | `Time for reading whenever you want a short reset.` | `Open activity` |
+| 27 | Changed timing: No evenings (`Zara`) | `SCHEDULED` | `goal_checkin` | `Starting slow this morning?` | `Here whenever you want a minute to stay calm.` | `Open activity` |
+| 28 | Unfamiliar goal (`untangle worried thoughts`) | `DELIVERED` | `goal_checkin` | `Starting slow this morning?` | `Here whenever you want a minute to check in.` | `Open activity` |
+| 29 | Feedback: `Bad timing` (`Kai`) | `DELIVERED` | `goal_checkin` | `Winding down tonight?` | `Here for a short break when tonight feels quiet.` | `Open activity` |
+| 30 | Competing moments (`Devon`, 1/day cap) | `DELIVERED` | `small_wins` | `A moment to appreciate yourself.` | `Want a minute to notice what went well today?` | `Take a moment to reflect` |
+| 31 | Ambiguous / Mixed / Safety / Consent (`Mina`/`Ken`/`Rohan`/`Eva`) | `SUPPRESSED` / `SILENCE` | `none` / `goal_checkin` | *(none)* | Held for confirmation or suppressed cleanly (`SAFETY_SENSITIVE_EXCLUDED` / `CONSENT_WITHDRAWN`) | `—` |
 
-> **Observations from audit:**
-> - Across all 35 runs, `0` privacy leaks, `0` disallowed platitudes/guilt phrases, `0` fake progress claims (`#15` says *"right where you left it"*, `#23` says *"clean round"*), and clear tone/timing variation (`#9` `"Winding down tonight?"` vs `#18` `"Quick check-in"` vs `#22` `"Up for a quick game?"` on repeat).
-> - Note on row `#30` (`Not relevant`): In that synthetic probe, `not_relevant` lowered future relevance (`0.05`) AND shifted voice to minimal; if a category scores below `minRelevanceThreshold` or is explicitly toggled `Not for me` alongside low alignment/timing, it is held back quietly (`RELEVANCE_BELOW_THRESHOLD`).
+> **Observations from final microcopy audit:**
+> - Grammatical slot resolution ([`buildGrammarSlots`](../src/engine/nudgeComposer.ts)) renders verb-leading goals (`"to stay calm"`, `"to manage stress"`, `"to focus"`, `"to wind down"`) cleanly alongside noun phrases (`"for evening reflection"`), eliminates `"Your a ..."` or duplicate words, clamps multi-word unfamiliar goals cleanly (`"to check in"`), and strips generic `"feel free to skip"` / `"optional, anytime"` disclaimers across all 27 curated variants.
 
 ---
 
 ## 7. Remaining Limitations & Applicant Review Checklist
 
-- Automated regex, length, and substring checks cannot measure whether human readers perceive a notification as genuinely warm or welcome in everyday life.
-- Before final submission, the applicant should **personally inspect representative notification cards in `My Space → Inbox` and `Behind the Nudge → Decisions`** across Theo (`X or O?`), Iris (`Pick up where you left off?`), Hannah (`A moment to appreciate yourself.`), Noah (`Two quiet minutes?`), and Mira (`Checking in on your pace` / `Winding down tonight?`) to confirm tone and clarity.
+- Automated regex, grammar, and substring checks cannot measure whether human readers perceive a notification as genuinely warm or welcome in everyday life.
+- Before final submission, the applicant should **personally inspect representative notification cards in `My Space → Inbox` and `Behind the Nudge → Decisions`** across Theo (`X or O?`), Iris (`Pick up where you left off?`), Hannah (`A moment to appreciate yourself.`), Noah (`Two quiet minutes?`), and Mira (`Winding down tonight?` / `Have a quiet minute?`) to confirm tone and clarity.

@@ -46,7 +46,7 @@ Insights avoids vanity open rates and separates four measurement groups (with ex
 ## 6. Key Trade-Offs, Assumptions & Validation Boundaries
 - **Rejected Analysis of Unsent Drafts:** Hesitation/deletion was explicitly rejected in favor of **The Unspoken Moment** (never persisted, logged, or sent over network).
 - **Implemented vs. Simulated vs. Proposed:**
-  - *Implemented & production-verified (`https://attune-omega-one.vercel.app`):* Consent-first onboarding, live Groq (`openai/gpt-oss-120b`) semantic extraction with Upstash atomic quota limits, Five Moments unified lifecycle, timezone & revalidation checks, and curated lock-screen voice rules (`83/83` Vitest, `7/7` Playwright).
+  - *Implemented & production-verified (`https://attune-omega-one.vercel.app`):* Consent-first onboarding, live Groq (`openai/gpt-oss-120b`) semantic extraction with Upstash atomic quota limits, Five Moments unified lifecycle, timezone & revalidation checks, and curated lock-screen voice rules (`84/84` Vitest, `7/7` Playwright).
   - *Simulated outcomes:* Notification delivery enters an in-app simulated inbox using synthetic user profiles and a controllable clock (`clockIso`); no OS push alerts (`APNs`/`FCM`) are sent.
   - *Product hypotheses & unvalidated defaults:* Scoring weights, frequency caps (`1/day`, `3/7d`, `24h` cooldown), and comparative experiment hypotheses await live randomized controlled testing.
 - **AI Transparency & Remaining Review:** Antigravity assisted with code architecture, UI implementation, test generation, and documentation; deterministic TypeScript enforces all notification gates. Personal applicant walkthrough/copy approval plus external clinical/editorial review remain outside prototype scope before real-world use.

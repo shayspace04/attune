@@ -46,7 +46,7 @@ ATTUNE explores how conversational mental-wellbeing products can decide **whethe
 - [x] Vercel production URL (`https://attune-omega-one.vercel.app`) serves `main` cleanly (`HTTP 200`, `0` console/page errors).
 - [x] Browser-to-production Groq semantic extraction (`llm_live`) and Upstash Redis atomic quota enforcement (`attune:rl:*`) verified live.
 - [x] Security, `.env` exclusion, zero bundled secrets, and clean `npm ci` dependency installation verified.
-- [x] `oxlint` (`0` warnings/errors), `tsc -b --noEmit` (`0` errors), Vitest (`83/83`), Playwright (`7/7`), and `vite build` (`dist/`) passed cleanly.
+- [x] `oxlint` (`0` warnings/errors), `tsc -b --noEmit` (`0` errors), Vitest (`84/84`), Playwright (`7/7`), and `vite build` (`dist/`) passed cleanly.
 
 ### Remaining Manual Confirmation Reserved for You (the Applicant)
 - [ ] Walk through https://attune-omega-one.vercel.app personally using [`DEMO_WALKTHROUGH.md`](DEMO_WALKTHROUGH.md) to verify flow and copy fit in your own words.

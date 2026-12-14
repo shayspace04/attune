@@ -164,7 +164,7 @@ ATTUNE runs cleanly offline with zero credentials using a limited lexical baseli
 - [Wysa Assignment Traceability & Compliance Matrix](docs/WYSA_ASSIGNMENT_COMPLIANCE.md)
 - [AI Usage Disclosure & Validation Split](docs/AI_USAGE_DISCLOSURE.md)
 - [Product Assumptions & Defaults](docs/ASSUMPTIONS.md)
-- [Notification Voice & Microcopy Guide (with 35 Runtime Samples)](docs/NOTIFICATION_VOICE_GUIDE.md)
+- [Notification Voice & Microcopy Guide (with Verified Runtime Samples)](docs/NOTIFICATION_VOICE_GUIDE.md)
 - [Personal Interactive Demo Walkthrough](docs/DEMO_WALKTHROUGH.md)
 - [Video Recording Script (3.5–4 Minutes)](docs/VIDEO_SCRIPT.md)
 - [Final Interaction & Journey Audit](docs/FINAL_INTERACTION_AUDIT.md)
