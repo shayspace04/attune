@@ -141,15 +141,17 @@ export function InboxScreen({
                 : isSmallWins
                   ? 'small win reflection'
                   : linkedOpp?.activityHint ?? linkedOpp?.associatedGoal;
-              const openActionLabel = isPlayInvite
-                ? "Let's play"
-                : isOpenThread
-                  ? matchedThread && !matchedThread.canResumePartial
-                    ? 'Start again'
-                    : 'Continue'
-                  : isSmallWins
-                    ? 'Take a moment to reflect'
-                    : 'Open activity';
+              const openActionLabel =
+                notif.primaryActionLabel ??
+                (isPlayInvite
+                  ? "Let's play"
+                  : isOpenThread
+                    ? matchedThread && !matchedThread.canResumePartial
+                      ? 'Start again'
+                      : 'Continue'
+                    : isSmallWins
+                      ? 'Take a moment to reflect'
+                      : 'Open activity');
               const existingFeedback = simulation.feedbackEvents.filter(
                 (f) => f.opportunityId === notif.opportunityId,
               );
@@ -325,6 +327,34 @@ export function InboxScreen({
                         type="button"
                         onClick={() =>
                           handleFeedbackClick(
+                            'not_relevant',
+                            notif.opportunityId,
+                            notif.category,
+                            'Noted—marked not relevant. Future suggestions for this topic will lower.',
+                          )
+                        }
+                        className="rounded-lg border border-[#D8D1C4] bg-[#F7F5EF] px-3 py-1.5 text-xs font-medium text-[#254A42] hover:bg-[#EBF2EC]"
+                      >
+                        Not relevant
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleFeedbackClick(
+                            'bad_timing',
+                            notif.opportunityId,
+                            notif.category,
+                            'Noted—bad timing. Adjusted cooldown & avoided this hour without removing the activity.',
+                          )
+                        }
+                        className="rounded-lg border border-[#D8D1C4] bg-[#F7F5EF] px-3 py-1.5 text-xs font-medium text-[#254A42] hover:bg-[#EBF2EC]"
+                      >
+                        Bad timing
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleFeedbackClick(
                             'not_now',
                             notif.opportunityId,
                             notif.category,
@@ -342,12 +372,12 @@ export function InboxScreen({
                             'remind_less',
                             notif.opportunityId,
                             notif.category,
-                            'Adjusted—ATTUNE will remind you less often.',
+                            'Adjusted—too many reminders; ATTUNE will remind you less often.',
                           )
                         }
                         className="rounded-lg border border-[#D8D1C4] bg-[#F7F5EF] px-3 py-1.5 text-xs font-medium text-[#254A42] hover:bg-[#EBF2EC]"
                       >
-                        {isPlayInvite ? 'Fewer invitations like this' : 'Remind me less often'}
+                        {isPlayInvite ? 'Fewer invitations like this' : 'Remind me less often (too many)'}
                       </button>
                       {notif.isOptionalNudge && (
                         <button

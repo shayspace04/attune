@@ -628,6 +628,22 @@ test.describe('ATTUNE Product Redesign — Full Walkthrough, Live Intelligence &
     const localDump = await page.evaluate(() => JSON.stringify(window.localStorage));
     expect(localDump).not.toContain('PRIVATE_LOCAL_ONLY_NOTE_8821');
 
+    // 2b. Human-Centred Voice & Granular Feedback (Bad timing, Not relevant, Preferred reminder tone)
+    await page.getByRole('navigation', { name: 'My Space navigation' }).getByRole('button', { name: /Inbox/i }).click();
+    await page.getByRole('button', { name: 'More options' }).first().click();
+    await expect(page.getByRole('button', { name: 'Bad timing' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Not relevant' })).toBeVisible();
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/voice_inbox_more_options.png`, fullPage: true });
+    await page.getByRole('button', { name: 'Bad timing' }).click();
+    await expect(page.getByText(/without removing the activity/i)).toBeVisible();
+
+    await page.getByRole('navigation', { name: 'My Space navigation' }).getByRole('button', { name: 'You' }).click();
+    await page.getByRole('button', { name: /Minimal/i }).click();
+    await expect(page.getByText(/Preferred reminder voice set to Minimal/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: /Minimal/i })).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/voice_you_tone.png`, fullPage: true });
+
     // 3. Behind the Nudge -> Insights (Five Moments Telemetry + Iris vs Dana 4d equal inactivity)
     await page.getByRole('button', { name: 'Behind the Nudge', exact: true }).click();
     await page.getByRole('navigation', { name: 'Behind the Nudge navigation' }).getByRole('button', { name: 'Insights' }).click();

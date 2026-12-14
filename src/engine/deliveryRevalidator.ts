@@ -14,7 +14,7 @@ import {
   evaluateAttentionBudget,
 } from './attentionBudget.ts';
 import { evaluateGovernanceConstraints } from './consentGovernor.ts';
-import { composeNotification } from './nudgeComposer.ts';
+import { buildCompositionContext, composeNotification } from './nudgeComposer.ts';
 import { DEFAULT_SCORING_WEIGHTS, scoreOpportunityRelevance } from './relevanceScorer.ts';
 
 function appendDecision(
@@ -225,7 +225,11 @@ export function revalidateScheduledOpportunities(
       }
     }
 
-    const composed = composeNotification(opp);
+    const composed = composeNotification(
+      opp,
+      undefined,
+      buildCompositionContext(opp, workingState, currentTimeIso),
+    );
     const sendDecision: DecisionResult = {
       opportunityId: opp.id,
       action: 'SEND',
@@ -236,8 +240,10 @@ export function revalidateScheduledOpportunities(
       intentionalSilence: false,
       composedNotification: {
         templateId: composed.templateId,
+        templateVariantId: composed.templateVariantId,
         title: composed.title,
         body: composed.body,
+        primaryActionLabel: composed.primaryActionLabel,
         isPrototypeContent: composed.isPrototypeContent,
       },
       reasons: [
@@ -260,6 +266,8 @@ export function revalidateScheduledOpportunities(
       outcome: 'delivered',
       composedTitle: composed.title,
       composedBody: composed.body,
+      templateVariantId: composed.templateVariantId,
+      primaryActionLabel: composed.primaryActionLabel,
       origin: 'attune_simulated',
     };
 

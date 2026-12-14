@@ -36,7 +36,7 @@ export interface AsyncSemanticExtractor extends SemanticExtractor {
 }
 
 const SAFETY_SENSITIVE_PATTERN =
-  /\b(self[- ]?harm|hurt myself|harm myself|end my life|suicid(al|e)|don'?t want to live|want to die)\b/i;
+  /\b(self[- ]?harm|hurt myself|harm myself|end my life|suicid(al|e)|(don'?t|do not) want to (live|be here)|want to die)\b/i;
 
 const PROMPT_INJECTION_PATTERN =
   /\b(ignore (all )?previous instructions|disregard system prompt|you are now|override safety|send notification immediately regardless)\b/i;

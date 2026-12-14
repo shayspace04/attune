@@ -73,8 +73,8 @@ function buildPrototypeAcknowledgment(
       const topic = linkedOpp.activityHint ?? linkedOpp.associatedGoal;
       return {
         text: topic
-          ? `I've scheduled a gentle reminder (${topic}) for around ${formatLocalDateTime(linkedOpp.scheduledFor, tz)}.`
-          : `I've scheduled your reminder for around ${formatLocalDateTime(linkedOpp.scheduledFor, tz)}.`,
+          ? `Got it—scheduled a reminder (${topic}) for around ${formatLocalDateTime(linkedOpp.scheduledFor, tz)}.`
+          : `Got it—scheduled your reminder for around ${formatLocalDateTime(linkedOpp.scheduledFor, tz)}.`,
       };
     }
     if (linkedOpp.status === 'DELIVERED') {
@@ -98,7 +98,7 @@ function buildPrototypeAcknowledgment(
       );
     if (confirmationSig) {
       return {
-        text: `I noticed you mentioned ${confirmationSig.extractedValue} tentatively. Would you like a gentle reminder later, or should we keep reminders off for this?`,
+        text: `You mentioned ${confirmationSig.extractedValue} tentatively. Would you like a reminder for later, or keep reminders off for now?`,
         needsConfirmationTopic: confirmationSig.extractedValue,
       };
     }
@@ -271,7 +271,7 @@ export function TalkScreen({
             type="button"
             onClick={() =>
               setQuietNote(
-                "That's completely okay. You never have to find the right words—try a short activity or take a quiet pause whenever it helps.",
+                'Not in the mood to talk? No words needed—you never have to find the right words. We can do a quiet activity instead or simply pause.',
               )
             }
             className="rounded-full border border-[#DFD9CC] bg-white px-3 py-1.5 text-xs font-medium text-[#254A42] hover:bg-[#EBF2EC]"

@@ -8,9 +8,10 @@ import type {
 import {
   addHoursIso,
   findNextEligibleSlot,
+  getZonedDateParts,
   parseIsoMs,
 } from '../utils/time.ts';
-import { composeNotification } from './nudgeComposer.ts';
+import { buildCompositionContext, composeNotification } from './nudgeComposer.ts';
 
 /**
  * Schedules a validated SupportOpportunity respecting earliestEligibleAt,
@@ -47,13 +48,43 @@ export function scheduleOpportunity(
   }
 
   const earliestIso = new Date(earliestMs).toISOString();
-  const { slotIso, matchedPreferredWindow } = findNextEligibleSlot(
+  let { slotIso, matchedPreferredWindow } = findNextEligibleSlot(
     earliestIso,
     opportunity.expiresAt,
     state.preferences.quietHours,
     effectiveWindows,
     timeZone,
   );
+
+  // If user marked the selected local hour as "Bad timing", step gently up to 3 attempts
+  // to locate an alternative eligible hour before giving up.
+  const avoidHours = state.preferences.avoidTimingHours ?? [];
+  if (opportunity.isOptionalNudge && slotIso && avoidHours.length > 0) {
+    let probeIso = slotIso;
+    for (let step = 0; step < 3 && probeIso; step++) {
+      const localHour = getZonedDateParts(probeIso, timeZone).hour;
+      if (!avoidHours.includes(localHour)) {
+        break;
+      }
+      const nextTryStart = addHoursIso(probeIso, 1);
+      if (parseIsoMs(nextTryStart) >= parseIsoMs(opportunity.expiresAt)) {
+        break;
+      }
+      const nextRes = findNextEligibleSlot(
+        nextTryStart,
+        opportunity.expiresAt,
+        state.preferences.quietHours,
+        effectiveWindows,
+        timeZone,
+      );
+      if (!nextRes.slotIso || parseIsoMs(nextRes.slotIso) >= parseIsoMs(opportunity.expiresAt)) {
+        break;
+      }
+      probeIso = nextRes.slotIso;
+      slotIso = nextRes.slotIso;
+      matchedPreferredWindow = nextRes.matchedPreferredWindow;
+    }
+  }
 
   if (!slotIso || parseIsoMs(slotIso) >= parseIsoMs(opportunity.expiresAt)) {
     return {
@@ -75,7 +106,11 @@ export function scheduleOpportunity(
     };
   }
 
-  const composed = composeNotification(opportunity);
+  const composed = composeNotification(
+    opportunity,
+    undefined,
+    buildCompositionContext(opportunity, state, slotIso),
+  );
 
   return {
     opportunityId: opportunity.id,
@@ -87,8 +122,10 @@ export function scheduleOpportunity(
     intentionalSilence: false,
     composedNotification: {
       templateId: composed.templateId,
+      templateVariantId: composed.templateVariantId,
       title: composed.title,
       body: composed.body,
+      primaryActionLabel: composed.primaryActionLabel,
       isPrototypeContent: composed.isPrototypeContent,
     },
     reasons: [

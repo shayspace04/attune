@@ -7,6 +7,7 @@ import type {
 } from '../types/models.ts';
 import {
   daysBetween,
+  getZonedDateParts,
   hoursBetween,
   isWithinAnyPreferredWindow,
   isWithinQuietHours,
@@ -147,15 +148,41 @@ function computePriorHelpfulness(
 
   const latestFeedback = relevantFeedback[0];
   if (latestFeedback) {
-    if (latestFeedback.type === 'not_helpful' || latestFeedback.type === 'disable_category') {
-      // Explicit negative overrides historical positives
+    if (
+      latestFeedback.type === 'not_helpful' ||
+      latestFeedback.type === 'not_relevant' ||
+      latestFeedback.type === 'disable_category'
+    ) {
+      // Explicit negative relevance overrides historical positives
       return 0.05;
     }
     if (latestFeedback.type === 'not_now' || latestFeedback.type === 'remind_less') {
       return 0.25;
     }
+    if (latestFeedback.type === 'bad_timing') {
+      // Bad timing never penalises the activity itself; inspect prior non-timing votes or neutral baseline
+      const nonTiming = relevantFeedback.find(
+        (f) => f.type !== 'bad_timing' && f.type !== 'not_now',
+      );
+      if (!nonTiming) {
+        return 0.55;
+      }
+      if (
+        nonTiming.type === 'not_helpful' ||
+        nonTiming.type === 'not_relevant' ||
+        nonTiming.type === 'disable_category'
+      ) {
+        return 0.05;
+      }
+      if (nonTiming.type === 'helpful') {
+        return 0.9;
+      }
+      return 0.55;
+    }
     if (latestFeedback.type === 'helpful') {
-      const hasAnyNegative = relevantFeedback.some((f) => f.type === 'not_helpful');
+      const hasAnyNegative = relevantFeedback.some(
+        (f) => f.type === 'not_helpful' || f.type === 'not_relevant',
+      );
       return hasAnyNegative ? 0.05 : 0.95;
     }
   }
@@ -175,24 +202,30 @@ function computePriorHelpfulness(
   const dismissed = recentCategoryNotifs.filter((n) => n.outcome === 'dismissed').length;
   const opened = recentCategoryNotifs.filter((n) => n.outcome === 'opened').length;
 
-  // Explicit negative feedback anywhere in recent history suppresses positive bias
+  // Explicit negative relevance feedback anywhere in recent history suppresses positive bias
   const hasAnyNotHelpful = state.feedbackEvents.some(
     (f) =>
       (f.category === opportunity.category || !f.category) &&
-      f.type === 'not_helpful',
+      (f.type === 'not_helpful' || f.type === 'not_relevant'),
   );
   if (hasAnyNotHelpful) {
     return 0.05;
   }
 
+  // Dismissals alone are never treated as definitive emotional or activity dislike (floor at 0.35),
+  // unlike explicit "Not relevant" / "Not for me" feedback.
   const ratio = (opened + 0.5) / (opened + dismissed + 1);
-  return clamp01(ratio);
+  return clamp01(Math.max(0.35, ratio));
 }
 
 function computeTimingSuitability(state: SimulationState, targetIso: string): number {
   const timeZone = state.user.timezone || 'UTC';
   if (isWithinQuietHours(targetIso, state.preferences.quietHours, timeZone)) {
     return 0;
+  }
+  const localHour = getZonedDateParts(targetIso, timeZone).hour;
+  if (state.preferences.avoidTimingHours?.includes(localHour)) {
+    return 0.25;
   }
   if (isWithinAnyPreferredWindow(targetIso, state.preferences.preferredWindows, timeZone)) {
     return 1;

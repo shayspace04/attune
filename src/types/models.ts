@@ -138,10 +138,14 @@ export type SemanticErrorCode =
 export type FeedbackType =
   | 'helpful'
   | 'not_helpful'
+  | 'not_relevant'
+  | 'bad_timing'
   | 'not_now'
   | 'remind_less'
   | 'disable_category'
   | 'pause_optional';
+
+export type CommunicationStylePreference = 'warm' | 'minimal' | 'light_playful';
 
 export type NotificationWindow = {
   /** Start hour in user's local IANA timezone (0-23) */
@@ -185,6 +189,10 @@ export interface UserPreferences {
   cooldownHours: number;
   /** Optional explicit quiet/low-pressure mode without full pause */
   lowPressureMode: boolean;
+  /** Optional explicitly selected communication style preference (never inferred from cadence) */
+  preferredCommunicationStyle?: CommunicationStylePreference;
+  /** Local hours (0-23) where user previously indicated "Bad timing" */
+  avoidTimingHours?: number[];
 }
 
 export interface ConsentSettings {
@@ -257,6 +265,10 @@ export interface NotificationEvent {
   outcome: NotificationOutcome;
   composedTitle: string;
   composedBody: string;
+  /** Curated copy variant identifier used for linguistic repetition checks */
+  templateVariantId?: string;
+  /** Primary action label shown with the delivered notification */
+  primaryActionLabel?: string;
   /** Distinguishes pre-existing imported synthetic history from ATTUNE simulation deliveries */
   origin?: 'imported_history' | 'attune_simulated';
 }
@@ -388,8 +400,10 @@ export interface DecisionResult {
   /** Composed lock-screen-safe copy when action === 'SEND' or 'SCHEDULE' */
   composedNotification?: {
     templateId: string;
+    templateVariantId?: string;
     title: string;
     body: string;
+    primaryActionLabel?: string;
     isPrototypeContent: true;
   };
 }

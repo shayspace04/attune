@@ -140,13 +140,19 @@ export function computeProductAnalytics(
   // - Other actions deduplicate per (opportunityId || id, type).
   const latestPolarityByOpp = new Map<string, string>();
   for (const f of state.feedbackEvents) {
-    if (f.opportunityId && (f.type === 'helpful' || f.type === 'not_helpful')) {
+    if (
+      f.opportunityId &&
+      (f.type === 'helpful' || f.type === 'not_helpful' || f.type === 'not_relevant')
+    ) {
       latestPolarityByOpp.set(f.opportunityId, f.id);
     }
   }
   const seenFeedback = new Set<string>();
   const uniqueFeedback = state.feedbackEvents.filter((f) => {
-    if (f.opportunityId && (f.type === 'helpful' || f.type === 'not_helpful')) {
+    if (
+      f.opportunityId &&
+      (f.type === 'helpful' || f.type === 'not_helpful' || f.type === 'not_relevant')
+    ) {
       return latestPolarityByOpp.get(f.opportunityId) === f.id;
     }
     const key = `${f.opportunityId ?? f.id}::${f.type}`;
@@ -156,7 +162,9 @@ export function computeProductAnalytics(
   });
 
   const helpfulFeedbackCount = uniqueFeedback.filter((f) => f.type === 'helpful').length;
-  const unhelpfulFeedbackCount = uniqueFeedback.filter((f) => f.type === 'not_helpful').length;
+  const unhelpfulFeedbackCount = uniqueFeedback.filter(
+    (f) => f.type === 'not_helpful' || f.type === 'not_relevant',
+  ).length;
   const remindLessCount = uniqueFeedback.filter((f) => f.type === 'remind_less').length;
   const pauseFeedbackCount = uniqueFeedback.filter((f) => f.type === 'pause_optional').length;
   const optOutOrPauseCount =

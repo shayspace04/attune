@@ -1,4 +1,5 @@
 import type {
+  CommunicationStylePreference,
   ConsentSettings,
   NotificationWindow,
   OpportunityCategory,
@@ -48,6 +49,16 @@ const TIMEZONES = [
   'Asia/Tokyo',
   'Australia/Sydney',
 ] as const;
+
+const VOICE_CHOICES: Array<{
+  id: CommunicationStylePreference;
+  label: string;
+  desc: string;
+}> = [
+  { id: 'warm', label: 'Warm & brief', desc: 'Calm conversational invitations' },
+  { id: 'minimal', label: 'Minimal', desc: 'Extra-short matter-of-fact notes' },
+  { id: 'light_playful', label: 'Light & playful', desc: 'Casual wording for breaks & games' },
+];
 
 export function YouScreen({
   simulation,
@@ -328,6 +339,37 @@ export function YouScreen({
               </option>
             ))}
           </select>
+        </div>
+
+        <div className="border-t border-[#E6E0D4] pt-3 space-y-2">
+          <div className="font-medium text-[#254A42]">Preferred reminder tone</div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {VOICE_CHOICES.map((v) => {
+              const activeStyle = preferences.preferredCommunicationStyle ?? 'warm';
+              const selected = activeStyle === v.id;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() =>
+                    onUpdatePreferences(
+                      { preferredCommunicationStyle: v.id },
+                      `Preferred reminder voice set to ${v.label}.`,
+                    )
+                  }
+                  className={`rounded-xl border px-3 py-2 text-left transition ${
+                    selected
+                      ? 'border-[#254A42] bg-[#EBF2EC] text-[#254A42]'
+                      : 'border-[#E4DFD3] bg-white text-[#4D6C65]'
+                  }`}
+                >
+                  <div className="font-medium text-[#254A42]">{v.label}</div>
+                  <div className="text-[11px] text-[#4D6C65]">{v.desc}</div>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 

@@ -5,6 +5,7 @@ import type {
   SimulationState,
   SupportOpportunity,
 } from '../types/models.ts';
+import { getZonedDateParts } from '../utils/time.ts';
 
 function cancelPendingOpportunities(
   opportunities: readonly SupportOpportunity[],
@@ -45,25 +46,33 @@ function cancelPendingOpportunities(
 }
 
 /**
- * Applies explicit adaptive feedback (`helpful`, `not_helpful`, `not_now`,
- * `remind_less`, `disable_category`, `pause_optional`) to SimulationState.
+ * Applies explicit adaptive feedback (`helpful`, `not_helpful`, `not_relevant`, `bad_timing`,
+ * `not_now`, `remind_less`, `disable_category`, `pause_optional`) to SimulationState.
  *
- * All transitions mutate future eligibility, frequency caps, and pending
- * opportunities immediately rather than acting as cosmetic UI confirmations.
+ * Feedback maps cleanly to distinct product dimensions:
+ * - `not_helpful` / `not_relevant` lower future relevance of that topic/category.
+ * - `bad_timing` extends cooldown & marks the delivered local hour as inconvenient
+ *   without penalising activity relevance itself.
+ * - `remind_less` ("Too many reminders") tightens weekly budget & cooldown.
  */
 export function processFeedback(
   state: SimulationState,
   feedback: FeedbackEvent,
 ): SimulationState {
   // Prevent double-counting identical feedback and supersede opposite polarity on the same opportunity
-  const isPolarityVote = feedback.type === 'helpful' || feedback.type === 'not_helpful';
+  const isPolarityVote =
+    feedback.type === 'helpful' ||
+    feedback.type === 'not_helpful' ||
+    feedback.type === 'not_relevant';
   const filteredBase =
     feedback.opportunityId !== undefined && isPolarityVote
       ? state.feedbackEvents.filter(
           (existing) =>
             !(
               existing.opportunityId === feedback.opportunityId &&
-              (existing.type === 'helpful' || existing.type === 'not_helpful')
+              (existing.type === 'helpful' ||
+                existing.type === 'not_helpful' ||
+                existing.type === 'not_relevant')
             ),
         )
       : state.feedbackEvents;
@@ -94,7 +103,12 @@ export function processFeedback(
       if (feedback.type === 'helpful') {
         return { ...notif, outcome: 'opened' };
       }
-      if (feedback.type === 'not_helpful' || feedback.type === 'not_now') {
+      if (
+        feedback.type === 'not_helpful' ||
+        feedback.type === 'not_relevant' ||
+        feedback.type === 'bad_timing' ||
+        feedback.type === 'not_now'
+      ) {
         return { ...notif, outcome: 'dismissed' };
       }
       return notif;
@@ -107,9 +121,29 @@ export function processFeedback(
       // while scoring future opportunities in this category higher via feedbackEvents.
       break;
     }
-    case 'not_helpful': {
-      // Explicit negative feedback lowers category priority in relevanceScorer
-      // and removes any matching category preference boost.
+    case 'not_helpful':
+    case 'not_relevant': {
+      // Explicit negative relevance feedback lowers future activity/category relevance
+      // without tightening schedule timing unless timing/frequency was also flagged.
+      break;
+    }
+    case 'bad_timing': {
+      // Bad timing never marks the activity itself as unwanted; it spaces out cooldown
+      // and avoids the inconvenient hour while preserving category interest.
+      const tz = state.user.timezone || 'UTC';
+      const deliveredNotif = feedback.opportunityId
+        ? state.notificationEvents.find((n) => n.opportunityId === feedback.opportunityId)
+        : undefined;
+      const refIso = deliveredNotif?.timestamp ?? feedback.timestamp;
+      const badHour = getZonedDateParts(refIso, tz).hour;
+      const existingAvoid = nextPreferences.avoidTimingHours ?? [];
+      nextPreferences = {
+        ...nextPreferences,
+        cooldownHours: Math.max(nextPreferences.cooldownHours, 36),
+        avoidTimingHours: existingAvoid.includes(badHour)
+          ? existingAvoid
+          : [...existingAvoid, badHour],
+      };
       break;
     }
     case 'not_now': {

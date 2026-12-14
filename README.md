@@ -51,6 +51,10 @@ The prototype connects two live views over one authoritative state:
 | :---: | :---: | :---: | :---: |
 | ![Open Thread](docs/screenshots/five_moments_open_thread.png) | ![Small Wins](docs/screenshots/five_moments_small_wins.png) | ![Five Moments Insights](docs/screenshots/five_moments_insights.png) | ![Five Moments Mobile](docs/screenshots/five_moments_mobile.png) |
 
+| Support Opportunities Lifecycle | Adaptive Feedback Controls | Communication Voice Preferences |
+| :---: | :---: | :---: |
+| ![Support Opportunities](docs/screenshots/support_opportunities.png) | ![Inbox Feedback](docs/screenshots/voice_inbox_more_options.png) | ![Voice Preferences](docs/screenshots/voice_you_tone.png) |
+
 ---
 
 ## Core Product Differentiators — Five Moments of Support (Single Unified Engine)
@@ -65,6 +69,7 @@ Every moment routes through the **exact same consent, safety, attention-budget (
 
 Additional system guarantees:
 - **Signals from Chat AND Engagement:** Combines explicitly stated goals, reminder requests, schedule changes, space requests, accomplishment reports, and feedback with session cadence, completed/unfinished activities, and notification dismissals—never equating inactivity with distress.
+- **Human-Centred Notification Voice & Anti-Repetition:** Curated context-aware microcopy tailored by concept, communication style (`Warm & brief`, `Minimal`, `Light & playful`), time of day, preserved progress truth, and recent wording history—banning wellness platitudes, emoji/exclamation spam, guilt, and raw chat leaks (see [`docs/NOTIFICATION_VOICE_GUIDE.md`](docs/NOTIFICATION_VOICE_GUIDE.md)).
 - **Lock-Screen Privacy:** Notification templates never quote raw private conversation snippets, diagnose mental health, infer loneliness, or rely on streaks or pressure.
 
 ---
@@ -158,6 +163,7 @@ ATTUNE runs cleanly offline with zero credentials using a limited lexical baseli
 - [AI Usage Disclosure & Validation Split](docs/AI_USAGE_DISCLOSURE.md)
 - [Product Assumptions & Defaults](docs/ASSUMPTIONS.md)
 - [Video Demo Walkthrough](docs/DEMO_WALKTHROUGH.md)
+- [Notification Voice & Microcopy Guide (with 35 Runtime Samples)](docs/NOTIFICATION_VOICE_GUIDE.md)
 - [Final Interaction & Journey Audit](docs/FINAL_INTERACTION_AUDIT.md)
 - [Button-by-Button Functional Audit](docs/BUTTON_AUDIT.md)
 - [Decision Policy & Scoring](docs/DECISION_POLICY.md) • [Privacy & Safety](docs/PRIVACY_AND_SAFETY.md) • [Semantic Intelligence](docs/SEMANTIC_INTELLIGENCE.md)
